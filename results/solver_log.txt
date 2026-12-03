@@ -1,0 +1,1 @@
+solver {'stones': 20, 'mean_nodes': {'full': 23622, 'no ordering': 121582, 'no table': 179998, 'neither': 2282942}, 'mean_seconds': {'full': 0.15, 'no ordering': 0.7, 'no table': 1.0, 'neither': 11.96}, 'node_cap': 3000000, 'positions_hitting_cap': {'full': 0, 'no ordering': 0, 'no table': 0, 'neither': 5}}

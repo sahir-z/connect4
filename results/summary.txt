@@ -1,0 +1,46 @@
+EXPERIMENT 1: nodes searched (average over 10 random mid-game positions)
+(all methods returned the same best score on every position and depth)
+depth                  minimax      minimax + ordering              alpha-beta   alpha-beta + ordering
+    1                        8                       8                       8                       8
+    2                       57                      57                      38                      24
+    3                      398                     398                     198                      95
+    4                    2,748                   2,748                     812                     271
+    5                   18,876                  18,876                   3,834                     995
+    6                        -                       -                  13,904                   2,631
+    7                        -                       -                  63,258                  13,421
+
+reduction in nodes vs plain minimax:
+  depth 2: alpha-beta 1.5x fewer, alpha-beta + ordering 2.4x fewer
+  depth 3: alpha-beta 2.0x fewer, alpha-beta + ordering 4.2x fewer
+  depth 4: alpha-beta 3.4x fewer, alpha-beta + ordering 10.1x fewer
+  depth 5: alpha-beta 4.9x fewer, alpha-beta + ordering 19.0x fewer
+
+EXPERIMENT 2: win rate against a random player (40 games each, openings alternate sides)
+  alpha-beta depth 1 : 38 won, 2 lost, 0 drawn
+  alpha-beta depth 2 : 39 won, 1 lost, 0 drawn
+  alpha-beta depth 3 : 40 won, 0 lost, 0 drawn
+  alpha-beta depth 4 : 40 won, 0 lost, 0 drawn
+  alpha-beta depth 5 : 40 won, 0 lost, 0 drawn
+  MCTS    10 rollouts: 30 won, 10 lost, 0 drawn   (0s)
+  MCTS    50 rollouts: 37 won, 3 lost, 0 drawn   (0s)
+  MCTS   200 rollouts: 40 won, 0 lost, 0 drawn   (1s)
+  MCTS  1000 rollouts: 39 won, 1 lost, 0 drawn   (6s)
+  MCTS  3000 rollouts: 40 won, 0 lost, 0 drawn   (17s)
+
+EXPERIMENT 3: head to head (40 games each)
+  MCTS 1000 rollouts vs alpha-beta depth 2: 19 - 19 (draws 2)
+  MCTS 1000 rollouts vs alpha-beta depth 4: 21 - 19 (draws 0)
+  MCTS 3000 rollouts vs alpha-beta depth 4: 24 - 16 (draws 0)
+  alpha-beta depth 4 vs alpha-beta depth 2: 24 - 9 (draws 7)
+
+EXPERIMENT 4: tweaks, each against the default alpha-beta depth 4 (40 games each)
+  heuristic 'no center bonus' vs default: 12 - 25 (draws 3)
+  heuristic 'no 'two in a row' score' vs default: 14 - 18 (draws 8)
+  heuristic 'weak blocking (block=1)' vs default: 16 - 22 (draws 2)
+  heuristic 'threats only (center=0, two=0)' vs default: 10 - 24 (draws 6)
+  MCTS exploration constant c (500 rollouts each) vs alpha-beta depth 3:
+    c = 0.3: MCTS won 21, lost 18, drew 1
+    c = 1.4: MCTS won 19, lost 19, drew 2
+    c = 3.0: MCTS won 15, lost 24, drew 1
+
+finished in 209 seconds

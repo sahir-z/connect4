@@ -1,0 +1,147 @@
+{
+  "nodes": {
+    "minimax": {
+      "1": 8,
+      "2": 56.9,
+      "3": 397.8,
+      "4": 2747.6,
+      "5": 18875.5
+    },
+    "minimax + ordering": {
+      "1": 8,
+      "2": 56.9,
+      "3": 397.8,
+      "4": 2747.6,
+      "5": 18875.5
+    },
+    "alpha-beta": {
+      "1": 8,
+      "2": 38.5,
+      "3": 197.6,
+      "4": 812.5,
+      "5": 3834.4,
+      "6": 13903.7,
+      "7": 63258.1
+    },
+    "alpha-beta + ordering": {
+      "1": 8,
+      "2": 23.7,
+      "3": 95.3,
+      "4": 271.2,
+      "5": 995,
+      "6": 2630.7,
+      "7": 13421.2
+    }
+  },
+  "vs_random": {
+    "alpha-beta depth 1": [
+      38,
+      2,
+      0
+    ],
+    "alpha-beta depth 2": [
+      39,
+      1,
+      0
+    ],
+    "alpha-beta depth 3": [
+      40,
+      0,
+      0
+    ],
+    "alpha-beta depth 4": [
+      40,
+      0,
+      0
+    ],
+    "alpha-beta depth 5": [
+      40,
+      0,
+      0
+    ],
+    "MCTS 10 rollouts": [
+      30,
+      10,
+      0
+    ],
+    "MCTS 50 rollouts": [
+      37,
+      3,
+      0
+    ],
+    "MCTS 200 rollouts": [
+      40,
+      0,
+      0
+    ],
+    "MCTS 1000 rollouts": [
+      39,
+      1,
+      0
+    ],
+    "MCTS 3000 rollouts": [
+      40,
+      0,
+      0
+    ]
+  },
+  "head_to_head": {
+    "MCTS 1000 rollouts vs alpha-beta depth 2": [
+      19,
+      19,
+      2
+    ],
+    "MCTS 1000 rollouts vs alpha-beta depth 4": [
+      21,
+      19,
+      0
+    ],
+    "MCTS 3000 rollouts vs alpha-beta depth 4": [
+      24,
+      16,
+      0
+    ],
+    "alpha-beta depth 4 vs alpha-beta depth 2": [
+      24,
+      9,
+      7
+    ]
+  },
+  "tweaks": {
+    "heuristic: no center bonus": [
+      12,
+      25,
+      3
+    ],
+    "heuristic: no 'two in a row' score": [
+      14,
+      18,
+      8
+    ],
+    "heuristic: weak blocking (block=1)": [
+      16,
+      22,
+      2
+    ],
+    "heuristic: threats only (center=0, two=0)": [
+      10,
+      24,
+      6
+    ],
+    "MCTS c=0.3 vs alpha-beta depth 3": [
+      21,
+      18,
+      1
+    ],
+    "MCTS c=1.4 vs alpha-beta depth 3": [
+      19,
+      19,
+      2
+    ],
+    "MCTS c=3.0 vs alpha-beta depth 3": [
+      15,
+      24,
+      1
+    ]
+  }
+}

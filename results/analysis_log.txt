@@ -1,0 +1,4 @@
+accuracy done in 17s
+heuristic done in 13s
+mcts done in 59s
+tournament done in 297s

@@ -1,0 +1,940 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Connect 4 Lab</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one-screen instrument. Board left (with a vertical eval bar like a chess engine), engine console right. */
+:root{
+  --bg:#edf0f6; --panel:#ffffff; --ink:#141a2b; --muted:#5b6478; --line:#d6dbe7; --soft:#e3e7f0;
+  --frame:#1e4bd2; --frame-hi:#3a66ea; --hole:#c9d3ec;
+  --red:#e0323b; --red-dk:#a51d25; --yel:#f5bd1f; --yel-dk:#b9860a;
+  --win:#16935a; --loss:#d0343c; --draw:#8a93a8; --accent:#1e4bd2;
+  --display:"Unbounded","Arial Black",system-ui,sans-serif;
+  --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
+  --r:10px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0c1120; --panel:#141b2e; --ink:#e7ebf5; --muted:#9aa3b9; --line:#26304a; --soft:#1b2440;
+  --frame:#2350d8; --frame-hi:#4b74f0; --hole:#0b1020; --win:#33c27f; --loss:#f05b62; --draw:#7d87a0; --accent:#7c9cff; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0c1120; --panel:#141b2e; --ink:#e7ebf5; --muted:#9aa3b9; --line:#26304a; --soft:#1b2440;
+  --frame:#2350d8; --frame-hi:#4b74f0; --hole:#0b1020; --win:#33c27f; --loss:#f05b62; --draw:#7d87a0; --accent:#7c9cff; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 var(--body);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 40px}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wrap{max-width:1180px;margin:0 auto}
+header{display:flex;align-items:center;gap:20px;flex-wrap:wrap;padding-block:18px 14px}
+.brand{display:flex;align-items:center;gap:12px;margin-right:auto}
+.brand svg{flex:none}
+.brand h1{font:700 20px/1 var(--display);letter-spacing:-.01em;margin:0}
+.brand small{display:block;font:500 11px/1.3 var(--mono);color:var(--muted);letter-spacing:.04em;margin-top:5px}
+nav{display:flex;background:var(--soft);border-radius:999px;padding:3px}
+nav button{border:0;background:none;padding:7px 16px;border-radius:999px;cursor:pointer;font-weight:500;color:var(--muted)}
+nav button[aria-selected="true"]{background:var(--panel);color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0/.12)}
+.icon-btn{border:1px solid var(--line);background:var(--panel);border-radius:999px;width:36px;height:36px;cursor:pointer;display:grid;place-items:center}
+.view{display:none}.view.on{display:block}
+
+/* ---------- play view ---------- */
+.play{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:24px;align-items:start}
+.stage{display:flex;flex-direction:column;gap:12px;min-width:0}
+.status{display:flex;align-items:center;gap:10px;min-height:34px}
+.turn-dot{width:18px;height:18px;border-radius:50%;flex:none;box-shadow:inset 0 -3px 0 rgb(0 0 0/.18)}
+.status b{font:600 17px/1.2 var(--body)}
+.status .sub{color:var(--muted);font-size:13px}
+.thinking{display:inline-flex;gap:3px;margin-left:4px}
+.thinking i{width:5px;height:5px;border-radius:50%;background:var(--muted);animation:blink 1s infinite}
+.thinking i:nth-child(2){animation-delay:.15s}.thinking i:nth-child(3){animation-delay:.3s}
+@keyframes blink{0%,100%{opacity:.2}50%{opacity:1}}
+.boardrow{display:flex;gap:14px;align-items:stretch}
+#evalRed{transform-box:view-box;transform-origin:0 0;transition:transform .6s cubic-bezier(.3,.7,.2,1)}
+.evtxt{font:600 17px var(--mono);fill:#fff}.evtxt.bot{fill:#3b2b00}
+.board-box{flex:1;min-width:0;max-width:700px}
+#board{width:100%;height:auto;display:block;touch-action:manipulation;user-select:none}
+#board .col-hit{cursor:pointer;fill:transparent}
+.colchips{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;padding-left:7.9%;margin-top:6px}
+.chip{font:500 11px/1 var(--mono);text-align:center;padding:6px 0;border-radius:6px;background:var(--soft);color:var(--muted);border:1px solid transparent}
+.chip.w{background:color-mix(in srgb,var(--win) 16%,transparent);color:var(--win)}
+.chip.l{background:color-mix(in srgb,var(--loss) 14%,transparent);color:var(--loss)}
+.chip.d{color:var(--ink)}
+.chip.best{border-color:currentColor;font-weight:700}
+.keys{display:grid;grid-template-columns:repeat(7,1fr);padding-left:7.9%;margin-top:6px;color:var(--muted);font:500 11px var(--mono);text-align:center}
+aside{display:flex;flex-direction:column;gap:14px;min-width:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
+.card h2{font:600 11px/1 var(--mono);letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:0 0 12px;display:flex;align-items:center;gap:8px}
+.card h2 .grow{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:400}
+.player{display:grid;grid-template-columns:20px 1fr 1fr;gap:8px;align-items:center;margin-bottom:8px}
+.player:last-child{margin-bottom:0}
+.player .disc{width:18px;height:18px;border-radius:50%;box-shadow:inset 0 -3px 0 rgb(0 0 0/.2)}
+select,input[type=number]{width:100%;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:6px 8px}
+.presets{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.presets button,.btn{border:1px solid var(--line);background:var(--bg);border-radius:7px;padding:6px 10px;cursor:pointer;font-size:13px;font-weight:500}
+.btn:hover,.presets button:hover{border-color:var(--accent)}
+.btn:disabled{opacity:.45;cursor:default;border-color:var(--line)}
+.btn.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+.ctrls{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.row{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:13px;color:var(--muted)}
+.row input[type=range]{flex:1;accent-color:var(--accent)}
+.row label{display:flex;align-items:center;gap:6px;cursor:pointer}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+.metric span{display:block;font:500 10px/1 var(--mono);color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+.metric b{display:block;font:500 15px/1.4 var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.verdict{font-size:13px;margin:-2px 0 10px;color:var(--ink)}
+.bars{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;align-items:end;height:92px}
+.bar{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px}
+.bar i{display:block;width:100%;border-radius:4px 4px 2px 2px;background:var(--draw);min-height:3px;transition:height .4s}
+.bar.pick i{outline:2px solid var(--ink);outline-offset:1px}
+.bar span{font:500 10px/1 var(--mono);color:var(--muted)}
+.empty{color:var(--muted);font-size:13px}
+.moves{display:flex;flex-wrap:wrap;gap:4px;max-height:132px;overflow:auto;font:500 12px var(--mono)}
+.mv{display:inline-flex;align-items:center;gap:4px;padding:3px 7px;border-radius:5px;background:var(--soft);cursor:pointer;border:1px solid transparent}
+.mv i{width:9px;height:9px;border-radius:50%}
+.mv.cur{border-color:var(--accent)}
+.mv.future{opacity:.4}
+.src{font-size:12px;color:var(--muted)}
+.src select{width:auto;display:inline-block;padding:2px 6px}
+
+/* ---------- analysis view ---------- */
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.fig{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:18px;min-width:0}
+.fig h3{font:600 16px/1.3 var(--body);margin:0 0 4px;text-wrap:balance}
+.fig p{margin:0 0 12px;color:var(--muted);font-size:13.5px;max-width:62ch}
+.fig svg{width:100%;height:auto;display:block;overflow:visible}
+.fig svg text{fill:var(--muted);font:11px var(--mono)}
+.fig svg .lbl{fill:var(--ink)}
+.fig svg .grid{stroke:var(--line)}
+.lede{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:18px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
+.stat b{font:700 26px/1.1 var(--display);display:block;letter-spacing:-.01em}
+.stat span{color:var(--muted);font-size:13px}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--muted);margin-bottom:6px;flex-wrap:wrap}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.intro{max-width:70ch;margin:4px 0 20px}
+.intro h2,.how h2{font:700 24px/1.2 var(--display);margin:0 0 8px;letter-spacing:-.01em;text-wrap:balance}
+.intro p{color:var(--muted);margin:0}
+
+/* ---------- how view ---------- */
+.how{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.how article{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:20px;min-width:0}
+.how h3{font:600 17px/1.3 var(--body);margin:0 0 8px}
+.how p,.how li{color:var(--muted);font-size:14px;max-width:64ch}
+.how ol,.how ul{padding-left:20px;margin:8px 0}
+.how code{font:13px var(--mono);background:var(--soft);padding:1px 5px;border-radius:4px;color:var(--ink)}
+.how pre{font:12.5px/1.55 var(--mono);background:var(--soft);padding:12px;border-radius:8px;overflow-x:auto;color:var(--ink);margin:10px 0 0}
+.tag{display:inline-block;font:500 10px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;padding:4px 7px;border-radius:4px;background:var(--soft);color:var(--accent);margin-bottom:10px}
+
+/* ---------- about view ---------- */
+.about{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:32px;align-items:start}
+.about-main{min-width:0}
+.about-main h3{font:600 18px/1.3 var(--body);margin:26px 0 8px}
+.about-main p,.about-main li{color:var(--muted);max-width:68ch}
+.about-main ul{padding-left:20px;margin:0;display:grid;gap:6px}
+.about-main b{color:var(--ink)}
+.about-main code{font:13px var(--mono);background:var(--soft);padding:1px 5px;border-radius:4px;color:var(--ink)}
+.about-side{display:flex;flex-direction:column;gap:14px;min-width:0}
+.facts{margin:0;display:grid;gap:10px}
+.facts dt{font:500 10px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:3px}
+.facts dd{margin:0;font-size:14px}
+.refs ol{margin:0;padding-left:18px;display:grid;gap:8px;font-size:13px;color:var(--muted)}
+.refs a{color:var(--accent)}
+.refs .src{margin:12px 0 0}
+
+@media (max-width:900px){.about{grid-template-columns:1fr}.play{grid-template-columns:1fr}.grid2,.how{grid-template-columns:1fr}.lede{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:480px){.colchips{gap:3px}.chip{font-size:10px}.metrics{grid-template-columns:repeat(2,1fr)}nav button{padding:7px 11px}.brand small{display:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+
+<div class="wrap">
+<header>
+  <div class="brand">
+    <svg width="38" height="38" viewBox="0 0 38 38" aria-hidden="true"><rect width="38" height="38" rx="9" fill="var(--frame)"/><circle cx="12" cy="12" r="5" fill="var(--hole)"/><circle cx="26" cy="12" r="5" fill="var(--hole)"/><circle cx="12" cy="26" r="5" fill="var(--yel)"/><circle cx="26" cy="26" r="5" fill="var(--red)"/></svg>
+    <div><h1>Connect 4 Lab</h1><small>MINIMAX · ALPHA-BETA · MCTS · EXACT SOLVER</small></div>
+  </div>
+  <nav role="tablist">
+    <button role="tab" data-view="play" aria-selected="true">Play</button>
+    <button role="tab" data-view="analysis" aria-selected="false">Analysis</button>
+    <button role="tab" data-view="how" aria-selected="false">How it works</button>
+    <button role="tab" data-view="about" aria-selected="false">About</button>
+  </nav>
+  <button class="icon-btn" id="themeBtn" title="Switch light / dark" aria-label="Switch light or dark theme">
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm0 1.5v11a5.5 5.5 0 0 1 0-11z" fill="currentColor"/></svg>
+  </button>
+</header>
+
+<!-- ===================== PLAY ===================== -->
+<section class="view on" id="view-play">
+<div class="play">
+  <div class="stage">
+    <div class="status" id="status"></div>
+    <div class="boardrow">
+      <div class="board-box">
+        <svg id="board" viewBox="-60 -100 760 700" role="grid" aria-label="Connect 4 board">
+          <defs>
+            <mask id="holes"><rect x="0" y="0" width="700" height="600" fill="#fff"/><g id="holeCircles"></g></mask>
+            <radialGradient id="gRed" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#ff6b6f"/><stop offset=".7" stop-color="var(--red)"/><stop offset="1" stop-color="var(--red-dk)"/></radialGradient>
+            <radialGradient id="gYel" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#ffe17a"/><stop offset=".7" stop-color="var(--yel)"/><stop offset="1" stop-color="var(--yel-dk)"/></radialGradient>
+          </defs>
+          <g id="evalbar"><title id="evalTitle">Evaluation bar: the red share shows how good the position is for Red</title>
+            <rect x="-56" y="0" width="34" height="600" rx="9" fill="var(--yel)"/>
+            <rect id="evalRed" x="-56" y="0" width="34" height="600" rx="9" fill="var(--red)"/>
+            <line x1="-56" x2="-22" y1="300" y2="300" stroke="rgb(255 255 255 / .6)" stroke-width="2"/>
+            <text id="evalTop" x="-39" y="26" text-anchor="middle" class="evtxt"></text>
+            <text id="evalBot" x="-39" y="586" text-anchor="middle" class="evtxt bot"></text></g>
+          <rect x="0" y="0" width="700" height="600" rx="22" fill="var(--hole)"/>
+          <g id="discs"></g>
+          <rect x="0" y="0" width="700" height="600" rx="22" fill="var(--frame)" mask="url(#holes)"/>
+          <g id="overlay"></g>
+          <g id="ghost"></g>
+          <g id="hits"></g>
+        </svg>
+        <div class="colchips" id="chips"></div>
+        <div class="keys" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span></div>
+      </div>
+    </div>
+  </div>
+
+  <aside>
+    <div class="card">
+      <h2>Players <span class="grow src" id="srcWrap" hidden>AI runs in <select id="src"><option value="browser">browser</option><option value="python">Python server</option></select></span></h2>
+      <div class="player"><span class="disc" style="background:var(--red)"></span><select id="p1kind" aria-label="Red player"></select><select id="p1str" aria-label="Red strength"></select></div>
+      <div class="player"><span class="disc" style="background:var(--yel)"></span><select id="p2kind" aria-label="Yellow player"></select><select id="p2str" aria-label="Yellow strength"></select></div>
+      <div class="presets" id="presets">
+        <button data-p="easy">vs Easy</button><button data-p="medium">vs Medium</button><button data-p="hard">vs Hard</button><button data-p="perfect">vs Solver</button><button data-p="watch">Watch AI vs AI</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="ctrls">
+        <button class="btn primary" id="newBtn">New game</button>
+        <button class="btn" id="undoBtn" title="Undo (U)">Undo</button>
+        <button class="btn" id="redoBtn" title="Redo (R)">Redo</button>
+        <button class="btn" id="hintBtn" title="Hint (H)">Hint</button>
+      </div>
+      <div class="row"><button class="btn" id="pauseBtn">Pause</button><span>AI speed</span><input type="range" id="speed" min="0" max="1500" step="50" value="400" aria-label="Delay between AI moves"><span id="speedLbl" style="width:44px;text-align:right">0.4s</span></div>
+      <div class="row"><label><input type="checkbox" id="showEval" checked> Live evaluation</label><label><input type="checkbox" id="showChips" checked> Column values</label></div>
+    </div>
+
+    <div class="card" id="engineCard">
+      <h2>Engine <span class="grow" id="engName"></span></h2>
+      <div class="metrics">
+        <div class="metric"><span>Depth</span><b id="mDepth">–</b></div>
+        <div class="metric"><span>Nodes</span><b id="mNodes">–</b></div>
+        <div class="metric"><span>Time</span><b id="mTime">–</b></div>
+        <div class="metric"><span>Nodes/s</span><b id="mNps">–</b></div>
+      </div>
+      <div class="verdict" id="verdict"><span class="empty">Make a move or press Hint to see the engine think.</span></div>
+      <div class="bars" id="bars"></div>
+    </div>
+
+    <div class="card">
+      <h2>Moves <span class="grow" id="moveCount"></span></h2>
+      <div class="moves" id="moves"><span class="empty">No moves yet. Click a column or press 1–7.</span></div>
+    </div>
+  </aside>
+</div>
+</section>
+
+<!-- ===================== ANALYSIS ===================== -->
+<section class="view" id="view-analysis">
+  <div class="intro">
+    <h2>What the experiments show</h2>
+    <p>Every number here comes from <code>analysis.py</code> and <code>experiments.py</code> in the project (seeded, so reruns reproduce them). The exact solver gives the ground truth, so we can measure how often each AI actually plays a correct move, not just who beats whom.</p>
+  </div>
+  <div class="lede" id="lede"></div>
+  <div class="grid2" id="figs"></div>
+</section>
+
+<!-- ===================== HOW ===================== -->
+<section class="view" id="view-how">
+  <div class="intro"><h2>Four ways to choose a move</h2><p>Each AI is a function <code>agent(board, player) → column</code>, so any two can play each other. They differ in how far they look and how they judge what they see.</p></div>
+  <div class="how">
+    <article><span class="tag">Search</span><h3>Minimax</h3>
+      <p>Look <i>d</i> moves ahead. On my turn take the child with the highest score, on the opponent's turn the lowest. At depth 0 the heuristic estimates the position. Cost grows like 7<sup>d</sup>: depth 5 already visits about 19,000 positions.</p></article>
+    <article><span class="tag">Search</span><h3>Alpha-beta pruning</h3>
+      <p>Same answer as minimax with far fewer nodes. <code>alpha</code> is what I can already guarantee, <code>beta</code> what the opponent can. When <code>alpha ≥ beta</code> the opponent would never allow this line, so the remaining children are skipped. Trying center columns first makes cut-offs happen sooner: at depth 7 this visits 13k nodes instead of 63k.</p></article>
+    <article><span class="tag">Probabilistic</span><h3>Monte Carlo Tree Search</h3>
+      <ol><li><b>Select</b> a path down the tree with UCT: win rate + c·√(ln N / n)</li><li><b>Expand</b> one new move</li><li><b>Simulate</b> a random game to the end</li><li><b>Backpropagate</b> the result up the path</li></ol>
+      <p>No heuristic needed. The engine card shows how many times each column was explored and its win rate.</p></article>
+    <article><span class="tag">Heuristic</span><h3>The evaluation function</h3>
+      <p>Over all 69 windows of four cells: +5 for three of mine and an empty cell, +2 for two and two empties, −6 for three of the opponent's (blocking matters more), and +3 per stone in the center column. The weights live in one dictionary so the experiments can test variations.</p></article>
+    <article><span class="tag">Exact</span><h3>The solver</h3>
+      <p>Searches every line to the end of the game, so its answer is a fact: win, draw or loss, and in how many moves. Four ideas make that feasible:</p>
+      <ul><li><b>Bitboards</b>: the board is two 64-bit integers; four-in-a-row is a few shifts.</li><li><b>Negamax + alpha-beta</b> with a null-window binary search on the score.</li><li><b>Move ordering</b>: moves that create the most threats first.</li><li><b>Transposition table</b>: positions reached by different move orders are solved once.</li></ul>
+      <p>Written in Python (<code>solver.py</code>, readable) and C (<code>engine/solver.c</code>, about 100× faster). This page runs the C version compiled to WebAssembly.</p></article>
+    <article><span class="tag">Score</span><h3>Reading the solver's numbers</h3>
+      <p>Scores are from the side to move. Positive means a forced win, and bigger means faster: a score of <code>s</code> means the winner finishes with <code>22 − s</code> stones. Zero is a draw. The first moves are solved with an opening book: positions with 12 discs are looked up in a table of exact scores, and the search only has to reach that depth, so even the empty board solves in a fraction of a second. If the book file cannot be loaded, the Solver searches normally for the first ten or so moves and the page says so.</p>
+<pre>score  = 22 − stones the winner plays
+win in = score' − own stones on board</pre></article>
+  </div>
+</section>
+
+<!-- ===================== ABOUT ===================== -->
+<section class="view" id="view-about">
+  <div class="about">
+    <div class="about-main">
+      <div class="intro"><h2>About this project</h2>
+        <p>Connect 4 Lab is my final project for CSE 352, Artificial Intelligence, at Stony Brook University (Fall 2026). It asks one question: how do deterministic search and random sampling compare at Connect 4, and how close does each one get to perfect play?</p></div>
+
+      <h3>Connect 4 as a search problem</h3>
+      <ul>
+        <li><b>State:</b> the 6 × 7 grid (each cell empty, red or yellow) and whose turn it is.</li>
+        <li><b>Actions:</b> drop a disc in any column that is not full: at most 7 per turn.</li>
+        <li><b>Transition model:</b> the disc falls to the lowest empty cell of that column and the turn passes to the other player. It is deterministic.</li>
+        <li><b>Goal:</b> four of your discs in a row (horizontal, vertical or diagonal). A full board with no four in a row is a draw.</li>
+        <li><b>Size:</b> branching factor up to 7, depth up to 42, and 4,531,985,219,092 legal positions, so the full game tree cannot be stored and has to be searched.</li>
+        <li><b>Uncertainty:</b> the game itself has none, so it comes from MCTS: random playouts estimate how good a move is.</li>
+      </ul>
+
+      <h3>What I built</h3>
+      <ul>
+        <li><b>Four players</b> with the same interface, <code>agent(board, player) → column</code>: minimax, alpha-beta with center-first move ordering, Monte Carlo Tree Search (the probabilistic part), and an exact Solver.</li>
+        <li><b>An exact solver</b> that searches every line to the end of the game, so it knows whether a position is a win, draw or loss and how many moves it takes. It is written twice: in Python to be readable and in C to be fast. The C version also runs in this page as WebAssembly.</li>
+        <li><b>This site</b>, which runs entirely in the browser. The search code is a line-by-line JavaScript port of the Python, so nothing needs a server.</li>
+      </ul>
+
+      <h3>How I measured</h3>
+      <p>The usual way to compare game AIs is to make them play each other. I did that (a round-robin of 8 players, 448 games, rated with Elo), but the solver allowed a second, more direct test: take 160 random mid-game positions, solve each exactly, and check every agent's move. Did it keep the game-theoretic result? Was it a best move? I also measured nodes searched per move, MCTS strength against rollouts and the exploration constant, and what each part of the heuristic and the solver is worth (switching one off at a time). Every experiment is seeded, so reruns give the same numbers.</p>
+
+      <h3>What I found</h3>
+      <ul>
+        <li>Alpha-beta with center-first ordering searches 19× fewer nodes than minimax at depth 5 and always picks the same move.</li>
+        <li>Most blunders are one-move threats: even depth-1 search keeps the game result in 93% of positions, against 62.5% for random play.</li>
+        <li>MCTS needs no heuristic but needs volume. It scores 4% against alpha-beta depth 3 with 50 rollouts and 83% with 4,000. The exploration constant mattered much less.</li>
+        <li>With an opening book for the first 12 discs, the Solver is exact from move 1: column 4 wins, columns 3 and 5 draw, and the rest lose.</li>
+        <li>In the solver, move ordering and the transposition table together cut the work by at least 97×.</li>
+        <li>The center-column bonus clearly helps the heuristic. Removing the "block" term scored better than the default (61%) in a small sample, which suggests the search already finds most blocks.</li>
+      </ul>
+
+      <h3>Limits</h3>
+      <p>Solving the opening from scratch is too expensive to do live (about 90,000 positions with 8 discs alone), so the Solver depends on an opening book: 4.2 million positions with exactly 12 discs, solved and published by Markus Thill (bitbully-databases, MIT license). I did not compute it. I checked it against my own solver: they gave identical scores on every position I compared. Without the book file the first ten or so moves are only searched, and the page says so. The heuristic experiments used 28 games per variant, which is enough to spot large effects but not small ones.</p>
+    </div>
+
+    <aside class="about-side">
+      <div class="card">
+        <h2>At a glance</h2>
+        <dl class="facts">
+          <div><dt>Languages</dt><dd>Python, C, JavaScript</dd></div>
+          <div><dt>Players</dt><dd>Minimax, alpha-beta, MCTS, exact solver</dd></div>
+          <div><dt>Tests</dt><dd>C and Python solvers agree; results match brute force</dd></div>
+          <div><dt>Author</dt><dd>Sahir Zakaria</dd></div>
+        </dl>
+      </div>
+      <div class="card refs">
+        <h2>References</h2>
+        <ol>
+          <li>S. Russell and P. Norvig, <i>Artificial Intelligence: A Modern Approach</i>, 4th ed., ch. 5 (minimax, alpha-beta, Monte Carlo tree search).</li>
+          <li>D. Knuth and R. Moore, "An analysis of alpha-beta pruning," <i>Artificial Intelligence</i> 6(4), 1975.</li>
+          <li>L. Kocsis and C. Szepesvári, "Bandit based Monte-Carlo planning," ECML 2006 (the UCT formula).</li>
+          <li>V. Allis, <i>A Knowledge-based Approach of Connect-Four</i>, M.Sc. thesis, Vrije Universiteit Amsterdam, 1988; J. D. Allen solved the game independently the same year.</li>
+          <li>P. Pons, <a href="http://blog.gamesolver.org/" target="_blank" rel="noopener">Solving Connect 4: how to build a perfect AI</a>. The solver follows this tutorial's design: bitboards, null-window search, move ordering, transposition table.</li>
+          <li>M. Thill, <a href="https://github.com/MarkusThill/bitbully-databases" target="_blank" rel="noopener">bitbully-databases</a> (MIT license): the 12-disc opening book the Solver uses for the first moves.</li>
+          <li>J. Tromp, <a href="https://tromp.github.io/c4/c4.html" target="_blank" rel="noopener">John's Connect Four Playground</a> (number of legal positions).</li>
+          <li>A. Elo, <i>The Rating of Chessplayers, Past and Present</i>, 1978.</li>
+        </ol>
+        <p class="src">Built with help from Claude (Anthropic), an AI assistant, for parts of the code and the web page.</p>
+      </div>
+    </aside>
+  </div>
+</section>
+</div>
+
+<script id="results" type="application/json">{"experiments": {"nodes": {"minimax": {"1": 8, "2": 56.9, "3": 397.8, "4": 2747.6, "5": 18875.5}, "minimax + ordering": {"1": 8, "2": 56.9, "3": 397.8, "4": 2747.6, "5": 18875.5}, "alpha-beta": {"1": 8, "2": 38.5, "3": 197.6, "4": 812.5, "5": 3834.4, "6": 13903.7, "7": 63258.1}, "alpha-beta + ordering": {"1": 8, "2": 23.7, "3": 95.3, "4": 271.2, "5": 995, "6": 2630.7, "7": 13421.2}}, "vs_random": {"alpha-beta depth 1": [38, 2, 0], "alpha-beta depth 2": [39, 1, 0], "alpha-beta depth 3": [40, 0, 0], "alpha-beta depth 4": [40, 0, 0], "alpha-beta depth 5": [40, 0, 0], "MCTS 10 rollouts": [30, 10, 0], "MCTS 50 rollouts": [37, 3, 0], "MCTS 200 rollouts": [40, 0, 0], "MCTS 1000 rollouts": [39, 1, 0], "MCTS 3000 rollouts": [40, 0, 0]}, "head_to_head": {"MCTS 1000 rollouts vs alpha-beta depth 2": [19, 19, 2], "MCTS 1000 rollouts vs alpha-beta depth 4": [21, 19, 0], "MCTS 3000 rollouts vs alpha-beta depth 4": [24, 16, 0], "alpha-beta depth 4 vs alpha-beta depth 2": [24, 9, 7]}, "tweaks": {"heuristic: no center bonus": [12, 25, 3], "heuristic: no 'two in a row' score": [14, 18, 8], "heuristic: weak blocking (block=1)": [16, 22, 2], "heuristic: threats only (center=0, two=0)": [10, 24, 6], "MCTS c=0.3 vs alpha-beta depth 3": [21, 18, 1], "MCTS c=1.4 vs alpha-beta depth 3": [19, 19, 2], "MCTS c=3.0 vs alpha-beta depth 3": [15, 24, 1]}}, "analysis": {"accuracy": {"positions": 160, "agents": {"random": {"keeps_result": 62.5, "best_move": 33.8}, "ab:1": {"keeps_result": 93.1, "best_move": 80.6}, "ab:2": {"keeps_result": 95.6, "best_move": 88.1}, "ab:3": {"keeps_result": 96.9, "best_move": 90.0}, "ab:4": {"keeps_result": 98.1, "best_move": 94.4}, "ab:6": {"keeps_result": 98.1, "best_move": 95.0}, "mcts:100": {"keeps_result": 97.5, "best_move": 85.0}, "mcts:1000": {"keeps_result": 99.4, "best_move": 95.0}, "mcts:5000": {"keeps_result": 99.4, "best_move": 95.0}, "perfect": {"keeps_result": 100.0, "best_move": 99.4}}}, "heuristic": {"score_pct_vs_default_depth4": {"no center": 43, "no twos": 50, "no block term": 61, "threes x3": 48, "only center": 43}}, "mcts": {"vs_alphabeta_depth3_pct_rollouts": {"50": 4, "200": 35, "1000": 56, "4000": 83}, "vs_alphabeta_depth3_pct_c_at_600": {"0.3": 58, "0.7": 62, "1.4": 48, "2.5": 50}}, "tournament": {"games_per_pair": 16, "elo": {"random": 0, "ab:1": 588, "ab:2": 849, "ab:4": 992, "ab:6": 1065, "mcts:300": 755, "mcts:3000": 1000, "perfect": 1216}, "pairs": {"random vs ab:1": [1.0, 16], "random vs ab:2": [0.0, 16], "random vs ab:4": [0.0, 16], "random vs ab:6": [0.0, 16], "random vs mcts:300": [0.0, 16], "random vs mcts:3000": [0.0, 16], "random vs perfect": [0.0, 16], "ab:1 vs ab:2": [3.0, 16], "ab:1 vs ab:4": [1.0, 16], "ab:1 vs ab:6": [2.0, 16], "ab:1 vs mcts:300": [4.0, 16], "ab:1 vs mcts:3000": [1.0, 16], "ab:1 vs perfect": [1.0, 16], "ab:2 vs ab:4": [3.5, 16], "ab:2 vs ab:6": [1.5, 16], "ab:2 vs mcts:300": [12.5, 16], "ab:2 vs mcts:3000": [6.5, 16], "ab:2 vs perfect": [1.0, 16], "ab:4 vs ab:6": [7.0, 16], "ab:4 vs mcts:300": [11.0, 16], "ab:4 vs mcts:3000": [7.0, 16], "ab:4 vs perfect": [3.5, 16], "ab:6 vs mcts:300": [14.0, 16], "ab:6 vs mcts:3000": [9.0, 16], "ab:6 vs perfect": [4.5, 16], "mcts:300 vs mcts:3000": [2.5, 16], "mcts:300 vs perfect": [2.0, 16], "mcts:3000 vs perfect": [3.0, 16]}}, "solver": {"stones": 20, "mean_nodes": {"full": 23622, "no ordering": 121582, "no table": 179998, "neither": 2282942}, "mean_seconds": {"full": 0.15, "no ordering": 0.7, "no table": 1.0, "neither": 11.96}, "node_cap": 3000000, "positions_hitting_cap": {"full": 0, "no ordering": 0, "no table": 0, "neither": 5}}}}</script>
+<script>
+"use strict";
+const WASM_B64 = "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AEKAgICAgIAQg1AbIAJBAnRyIQIgAUKAgICAgIAgg1ANAEEDQQIgAEKAgICAgIAgg1AbIAJBAnRyIQILIAFCgICAgIABg1BFDQEgAkEBdCECDAILQQAhAgJAIAFCAYNQDQBBA0ECIABCAYNQGyECIAFCAoNQDQBBA0ECIABCAoNQGyACQQJ0ciECIAFCBINQDQBBA0ECIABCBINQGyACQQJ0ciECIAFCCINQDQBBA0ECIABCCINQGyACQQJ0ciECIAFCEINQDQBBA0ECIABCEINQGyACQQJ0ciECIAFCIINQDQBBA0ECIABCIINQGyACQQJ0ciECCwJAAkAgAUKAAYNQRQ0AIAJBAXQhAgwBC0EDQQIgAEKAAYNQGyACQQN0ciECIAFCgAKDUA0AQQNBAiAAQoACg1AbIAJBAnRyIQIgAUKABINQDQBBA0ECIABCgASDUBsgAkECdHIhAiABQoAIg1ANAEEDQQIgAEKACINQGyACQQJ0ciECIAFCgBCDUA0AQQNBAiAAQoAQg1AbIAJBAnRyIQIgAUKAIINQDQBBA0ECIABCgCCDUBsgAkECdHIhAgsCQAJAIAFCgIABg1BFDQAgAkEBdCECDAELQQNBAiAAQoCAAYNQGyACQQN0ciECIAFCgIACg1ANAEEDQQIgAEKAgAKDUBsgAkECdHIhAiABQoCABINQDQBBA0ECIABCgIAEg1AbIAJBAnRyIQIgAUKAgAiDUA0AQQNBAiAAQoCACINQGyACQQJ0ciECIAFCgIAQg1ANAEEDQQIgAEKAgBCDUBsgAkECdHIhAiABQoCAIINQDQBBA0ECIABCgIAgg1AbIAJBAnRyIQILAkACQCABQoCAgAGDUEUNACACQQF0IQIMAQtBA0ECIABCgICAAYNQGyACQQN0ciECIAFCgICAAoNQDQBBA0ECIABCgICAAoNQGyACQQJ0ciECIAFCgICABINQDQBBA0ECIABCgICABINQGyACQQJ0ciECIAFCgICACINQDQBBA0ECIABCgICACINQGyACQQJ0ciECIAFCgICAEINQDQBBA0ECIABCgICAEINQGyACQQJ0ciECIAFCgICAIINQDQBBA0ECIABCgICAIINQGyACQQJ0ciECCwJAAkAgAUKAgICAAYNQRQ0AIAJBAXQhAgwBC0EDQQIgAEKAgICAAYNQGyACQQN0ciECIAFCgICAgAKDUA0AQQNBAiAAQoCAgIACg1AbIAJBAnRyIQIgAUKAgICABINQDQBBA0ECIABCgICAgASDUBsgAkECdHIhAiABQoCAgIAIg1ANAEEDQQIgAEKAgICACINQGyACQQJ0ciECIAFCgICAgBCDUA0AQQNBAiAAQoCAgIAQg1AbIAJBAnRyIQIgAUKAgICAIINQDQBBA0ECIABCgICAgCCDUBsgAkECdHIhAgsCQAJAIAFCgICAgIABg1BFDQAgAkEBdCECDAELQQNBAiAAQoCAgICAAYNQGyACQQN0ciECIAFCgICAgIACg1ANAEEDQQIgAEKAgICAgAKDUBsgAkECdHIhAiABQoCAgICABINQDQBBA0ECIABCgICAgIAEg1AbIAJBAnRyIQIgAUKAgICAgAiDUA0AQQNBAiAAQoCAgICACINQGyACQQJ0ciECIAFCgICAgIAQg1ANAEEDQQIgAEKAgICAgBCDUBsgAkECdHIhAiABQoCAgICAIINQDQBBA0ECIABCgICAgIAgg1AbIAJBAnRyIQILAkAgAUKAgICAgIABg1BFDQAgAkEBdCECDAMLQQNBAiAAQoCAgICAgAGDUBsgAkEDdHIhAiABQoCAgICAgAKDUA0CQQNBAiAAQoCAgICAgAKDUBsgAkECdHIhAiABQoCAgICAgASDUA0CQQNBAiAAQoCAgICAgASDUBsgAkECdHIhAiABQoCAgICAgAiDUA0CQQNBAiAAQoCAgICAgAiDUBsgAkECdHIhAiABQoCAgICAgBCDUA0CQQNBAiAAQoCAgICAgBCDUBsgAkECdHIhAiABQoCAgICAgCCDUA0CQQNBAiAAQoCAgICAgCCDUBsgAkECdHIhAgwCC0EDQQIgAEKAgICAgAGDUBsgAkEDdHIhAiABQoCAgICAAoNQDQBBA0ECIABCgICAgIACg1AbIAJBAnRyIQIgAUKAgICAgASDUA0AQQNBAiAAQoCAgICABINQGyACQQJ0ciECIAFCgICAgIAIg1ANAEEDQQIgAEKAgICAgAiDUBsgAkECdHIhAiABQoCAgICAEINQDQBBA0ECIABCgICAgIAQg1AbIAJBAnRyIQIgAUKAgICAgCCDUA0AQQNBAiAAQoCAgICAIINQGyACQQJ0ciECCwJAAkAgAUKAgICAAYNQRQ0AIAJBAXQhAgwBC0EDQQIgAEKAgICAAYNQGyACQQN0ciECIAFCgICAgAKDUA0AQQNBAiAAQoCAgIACg1AbIAJBAnRyIQIgAUKAgICABINQDQBBA0ECIABCgICAgASDUBsgAkECdHIhAiABQoCAgIAIg1ANAEEDQQIgAEKAgICACINQGyACQQJ0ciECIAFCgICAgBCDUA0AQQNBAiAAQoCAgIAQg1AbIAJBAnRyIQIgAUKAgICAIINQDQBBA0ECIABCgICAgCCDUBsgAkECdHIhAgsCQAJAIAFCgICAAYNQRQ0AIAJBAXQhAgwBC0EDQQIgAEKAgIABg1AbIAJBA3RyIQIgAUKAgIACg1ANAEEDQQIgAEKAgIACg1AbIAJBAnRyIQIgAUKAgIAEg1ANAEEDQQIgAEKAgIAEg1AbIAJBAnRyIQIgAUKAgIAIg1ANAEEDQQIgAEKAgIAIg1AbIAJBAnRyIQIgAUKAgIAQg1ANAEEDQQIgAEKAgIAQg1AbIAJBAnRyIQIgAUKAgIAgg1ANAEEDQQIgAEKAgIAgg1AbIAJBAnRyIQILAkACQCABQoCAAYNQRQ0AIAJBAXQhAgwBC0EDQQIgAEKAgAGDUBsgAkEDdHIhAiABQoCAAoNQDQBBA0ECIABCgIACg1AbIAJBAnRyIQIgAUKAgASDUA0AQQNBAiAAQoCABINQGyACQQJ0ciECIAFCgIAIg1ANAEEDQQIgAEKAgAiDUBsgAkECdHIhAiABQoCAEINQDQBBA0ECIABCgIAQg1AbIAJBAnRyIQIgAUKAgCCDUA0AQQNBAiAAQoCAIINQGyACQQJ0ciECCwJAAkAgAUKAAYNQRQ0AIAJBAXQhAgwBC0EDQQIgAEKAAYNQGyACQQN0ciECIAFCgAKDUA0AQQNBAiAAQoACg1AbIAJBAnRyIQIgAUKABINQDQBBA0ECIABCgASDUBsgAkECdHIhAiABQoAIg1ANAEEDQQIgAEKACINQGyACQQJ0ciECIAFCgBCDUA0AQQNBAiAAQoAQg1AbIAJBAnRyIQIgAUKAIINQDQBBA0ECIABCgCCDUBsgAkECdHIhAgsCQCABQgGDUEUNACACQQF0IQIMAQtBA0ECIABCAYNQGyACQQN0ciECIAFCAoNQDQBBA0ECIABCAoNQGyACQQJ0ciECIAFCBINQDQBBA0ECIABCBINQGyACQQJ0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gICAgIAgg0IAUg0AAkAgAUKAgICAgIABfEKAgICAgIA/gyAAhCIIQgeIIAiDIgFCDoggAYNCAFENACAFIQIMAQsCQCAIQgaIIAiDIgFCDIggAYNCAFENACAFIQIMAQsCQCAIQgiIIAiDIgFCEIggAYNCAFENACAFIQIMAQtBACAFIAhCAYggCIMiCEICiCAIg1AbIQILIAQgAjYCGAtBACAKNwOw9IeSAAuPBgcCfwF+AX8BfgZ/An4DfyOAgICAAEEgayIHJICAgIAAQcD0h5IAIQhCgIAgIQkDQCAIQgA3AwAgCEHwAGpCADcDACAIQeAAakIANwMAIAhB0ABqQgA3AwAgCEHAAGpCADcDACAIQTBqQgA3AwAgCEEgakIANwMAIAhBEGpCADcDACAIQYABaiEIIAlCeHwiCUIAUg0ACyAFQZh4NgIYIAVCmPj//4+DfzcCECAFQpj4//+Pg383AgggBUKY+P//j4N/NwIAQQBCADcDsPSHkgBBACAENwOgiICAAEEAQQA6AKiIgIAAQQAhCgJAIANBAUgNAEEAIQogAkEqSg0AIAEgAIUhCyACQQFqIQxB6AcgAmshDSACQShKIQ5BACEPQQEhCANAIAgiCkF/aiEQIAchCEIAIQkDQEGYeCERAkACQCABIAmIQiCDQgBSDQAgDSERQgEgCYYgAXxCPyAJhoMiEiAAhCIEQgeIIASDIhNCDoggE4NCAFINACANIREgBEIGiCAEgyITQgyIIBODQgBSDQAgDSERIARCCIggBIMiE0IQiCATg0IAUg0AIA1BACAEQgGIIASDIgRCAoggBINCAFIiFBshESAUDQAgDg0AIAhBACALIBIgAYQgDCAQQZd4QekHEIyAgIAAazYCAEEALQCoiICAAEUNASAPIQoMBAsgCCARNgIACyAIQQRqIQggCUIHfCIJQjFSDQALIAUgBygCACIINgIAIAUgBygCBCIRNgIEIAUgBygCCCIQNgIIIAUgBygCDCIUNgIMIAUgBygCECIPNgIQIAUgBygCFCIVNgIUIAUgBygCGCIWNgIYIAggESAIIBFKGyIIIBAgCCAQShsiCCAUIAggFEobIgggDyAIIA9KGyIIIBUgCCAVShsiCCAWIAggFkobIghBmHggCEGYeEobQasHakHWDksNASAKIANODQEgCiEPIApBAWoiCCACakEsSA0ACwtBAEIANwOgiICAAAJAIAZFDQAgBkEAKQOw9IeSADcDAAsgB0EgaiSAgICAACAKC4YLBwF/An4Bfwh+Bn8BfgR/I4CAgIAAQeAAayIGJICAgIAAQQBBACkDsPSHkgBCAXwiBzcDsPSHkgACQAJAQQApA6CIgIAAIghQDQAgByAIWA0AQQAhCUEAQQE6AKiIgIAADAELAkBCgYGBgYGBAUIAQQAtAJj0h4oAGyIKIAF8Qr+/v7+/vz9CAEEALQCg9IeKABsiB4MgByABhSILIABCB4giByAAQg6IgyIIIABCFYiDIABCAYYgAEIChoMgAEIDhoOEIABCBogiDCAAQgyIgyINIABCEoiDhCAAQgiIIg4gAEIQiIMiDyAAQhiIg4QgAEIVhiAHhCAAQg6GgyAIhCAAQgeGg4QgAEIShiAMhCAAQgyGgyANhCAAQgaGg4QgAEIYhiAOhCAAQhCGgyAPhCAAQgiGg4SDIgeDUA0AQegHIAJrIQkMAQtBACEJIAJBKUoNAAJAIAAgARCJgICAACIQQgBSDQAgAkGZeGohCQwBCwJAIAMNACAHe6cgCyABIACFIgdCB4giASAHQg6IgyIIIAdCFYiDIAdCAYYgB0IChoMgB0IDhoOEIAdCBogiDCAHQgyIgyINIAdCEoiDhCAHQgiIIg4gB0IQiIMiDyAHQhiIg4QgB0IVhiABhCAHQg6GgyAIhCAHQgeGg4QgB0IShiAMhCAHQgyGgyANhCAHQgaGg4QgB0IYhiAOhCAHQhCGgyAPhCAHQgiGg4SDe6drQQJ0IABCgICAP4N7pyAHQoCAgD+De6drQQNsaiEJDAELAkAgASAAfCAKfCIRp0H//x9xIhJBBHQiCUHA9IeSAGoiEykDACARUg0AIAlByvSHkgBqLAAAIANIDQACQAJAAkACQCASQQR0IglBy/SHkgBqLQAADgMAAQIDCyAJQcj0h5IAai4BACEJDAQLIAlByPSHkgBqLgEAIgkgBCAJIARKGyEEDAELIAlByPSHkgBqLgEAIgkgBSAJIAVIGyEFCyAEIAVIDQAgEkEEdEHI9IeSAGouAQAhCQwBCyAGQXxqIRQgBkEgakF4aiEVQQAhFkEAIRcDQAJAQj8gFkECdEGAiICAAGooAgBBB2ythiAQgyIIUA0AIAggAIQiB0IHiCIMIAdCDoiDIg0gB0IViIMgB0IBhiAHQgKGgyAHQgOGg4QgB0IGiCIOIAdCDIiDIg8gB0ISiIOEIAdCCIgiCiAHQhCIgyIYIAdCGIiDhCAHQhWGIAyEIAdCDoaDIA2EIAdCB4aDhCAHQhKGIA6EIAdCDIaDIA+EIAdCBoaDhCAHQhiGIAqEIAdCEIaDIBiEIAdCCIaDhCALg3unIRkgFyEaAkAgF0EBSA0AIBQgF0ECdGohCSAVIBdBA3RqIRsgFyEaA0AgCSgCACIcIBlODQEgCUEEaiAcNgIAIBtBCGogGykDADcDACAJQXxqIQkgG0F4aiEbIBpBf2oiGkEBakEBSw0AC0EAIRoLIBdBAWohFyAGQSBqIBpBA3RqIAg3AwAgBiAaQQJ0aiAZNgIACyAWQQFqIhZBB0cNAAsCQAJAIBdBAU4NAEHg8nkhCQwBCyAXQX9qIRpBACAFayEXIANBf2ohFiACQQFqIQIgASAAhSEHQeDyeSEJIAZBIGohHCAEIRsDQCAaIRkgByAcKQMAIAGEIAIgFiAXQQAgG2sQjICAgAAhGgJAQQAtAKiIgIAARQ0AQQAhCQwDCyAJQQAgGmsiGiAJIBpKGyEJIBsgGiAbIBpKGyIbIAVODQEgHEEIaiEcIBlBf2ohGiAZDQALCyATIBE3AwAgEkEEdCIbQcr0h5IAaiADOgAAIBtBy/SHkgBqIAkgBU5BAiAJIARKGzoAACAbQcj0h5IAaiAJOwEACyAGQeAAaiSAgICAACAJCwgAQcD0h5YACywAQQAgBDcDoIiAgAAgACABIAIgA0HA9IeWABCKgICAAEEAQgA3A6CIgIAACz8BAX8jgICAgABBEGsiBSSAgICAACAAIAEgAiADIARBwPSHlgAgBUEIahCLgICAACEDIAVBEGokgICAgAAgAwsMAEEAKQOw9IeSALoLCyMBAEGACAscAwAAAAIAAAAEAAAAAQAAAAUAAAAAAAAABgAAAACDAgRuYW1lABEQZW5naW5lX2Jvb2sud2FzbQHIAREACGJvb2tfcHRyAQ5ib29rX21heF9ieXRlcwINYm9va19zZXRfc2l6ZQMMYm9va19lbnRyaWVzBARpbml0BQtyZXNldF90YWJsZQYFc29sdmUHB25lZ2FtYXgICWJvb2tfY29kZQkTcG9zc2libGVfbm9uX2xvc2luZwoNY29sdW1uX3Njb3JlcwsGc2VhcmNoDAdoc2VhcmNoDQdvdXRfcHRyDglqc19zY29yZXMPCWpzX3NlYXJjaBAMbm9kZXNfZG91YmxlBxIBAA9fX3N0YWNrX3BvaW50ZXIJCgEABy5yb2RhdGEAOAlwcm9kdWNlcnMBDHByb2Nlc3NlZC1ieQEMVWJ1bnR1IGNsYW5nETE4LjEuMyAoMXVidW50dTEpACwPdGFyZ2V0X2ZlYXR1cmVzAisPbXV0YWJsZS1nbG9iYWxzKwhzaWduLWV4dA==";
+const ROWS = 6, COLS = 7, CENTER = [3,2,4,1,5,0,6];
+const $ = id => document.getElementById(id);
+const store = { get(k, d){ try{ const v = localStorage.getItem("c4lab:"+k); return v == null ? d : JSON.parse(v); }catch(e){ return d; } },
+                set(k, v){ try{ localStorage.setItem("c4lab:"+k, JSON.stringify(v)); }catch(e){} } };
+
+/* =====================================================================
+   Worker: the same algorithms as ai.py, ported to JavaScript, plus the C
+   solver as WebAssembly. Runs off the main thread so the page never freezes.
+   ===================================================================== */
+const WORKER_SRC = `
+const ROWS=6, COLS=7, WIN=100000, CENTER=[3,2,4,1,5,0,6];
+const H={center:3,three:5,two:2,block:6};
+const WINDOWS=[];
+for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)for(const [dr,dc] of [[0,1],[1,0],[1,1],[1,-1]]){
+  const er=r+3*dr, ec=c+3*dc; if(er>=0&&er<ROWS&&ec>=0&&ec<COLS){const w=[];for(let i=0;i<4;i++)w.push((r+i*dr)*COLS+c+i*dc);WINDOWS.push(w);}}
+let nodes=0;
+const landing=(b,c)=>{for(let r=ROWS-1;r>=0;r--)if(!b[r*COLS+c])return r;return -1;};
+const legal=b=>{const m=[];for(let c=0;c<COLS;c++)if(!b[c])m.push(c);return m;};
+const ordered=b=>CENTER.filter(c=>!b[c]);
+function winsFrom(b,r,c){const p=b[r*COLS+c];
+  for(const [dr,dc] of [[0,1],[1,0],[1,1],[1,-1]]){let n=1;
+    for(const s of [1,-1]){let rr=r+s*dr,cc=c+s*dc;while(rr>=0&&rr<ROWS&&cc>=0&&cc<COLS&&b[rr*COLS+cc]===p){n++;rr+=s*dr;cc+=s*dc;}}
+    if(n>=4)return true;}return false;}
+function evaluate(b,me){const opp=3-me;let s=0;
+  for(let r=0;r<ROWS;r++){const v=b[r*COLS+3];if(v===me)s+=H.center;else if(v===opp)s-=H.center;}
+  for(const w of WINDOWS){let m=0,t=0;for(const i of w){const v=b[i];if(v===me)m++;else if(v===opp)t++;}
+    if(t===0){if(m===3)s+=H.three;else if(m===2)s+=H.two;}else if(m===0&&t===3)s-=H.block;}
+  return s;}
+function minimax(b,d,max,me){nodes++;const mv=ordered(b);if(!mv.length)return 0;if(d===0)return evaluate(b,me);
+  const p=max?me:3-me;let best=max?-Infinity:Infinity;
+  for(const c of mv){const r=landing(b,c);b[r*COLS+c]=p;let v;
+    if(winsFrom(b,r,c)){nodes++;v=max?WIN+d:-(WIN+d);}else v=minimax(b,d-1,!max,me);
+    b[r*COLS+c]=0;best=max?Math.max(best,v):Math.min(best,v);}return best;}
+function alphabeta(b,d,a,be,max,me){nodes++;const mv=ordered(b);if(!mv.length)return 0;if(d===0)return evaluate(b,me);
+  const p=max?me:3-me;let best=max?-Infinity:Infinity;
+  for(const c of mv){const r=landing(b,c);b[r*COLS+c]=p;let v;
+    if(winsFrom(b,r,c)){nodes++;v=max?WIN+d:-(WIN+d);}else v=alphabeta(b,d-1,a,be,!max,me);
+    b[r*COLS+c]=0;
+    if(max){best=Math.max(best,v);a=Math.max(a,best);}else{best=Math.min(best,v);be=Math.min(be,best);}
+    if(a>=be)break;}return best;}
+function searchRoot(b,me,d,pruning){nodes=1;let bc=null,bs=-Infinity,a=-Infinity;
+  for(const c of ordered(b)){const r=landing(b,c);b[r*COLS+c]=me;let v;
+    if(winsFrom(b,r,c)){nodes++;v=WIN+d;}else if(pruning)v=alphabeta(b,d-1,a,Infinity,false,me);else v=minimax(b,d-1,false,me);
+    b[r*COLS+c]=0;if(v>bs){bs=v;bc=c;}if(pruning)a=Math.max(a,bs);}
+  return [bc,bs,nodes];}
+function columnScores(b,me,d){const out={};const save=nodes;
+  for(const c of legal(b)){const r=landing(b,c);b[r*COLS+c]=me;
+    out[c]=winsFrom(b,r,c)?WIN+d:alphabeta(b,d-1,-Infinity,Infinity,false,me);b[r*COLS+c]=0;}
+  nodes=save;return out;}
+/* ---- MCTS ---- */
+function rollout(b,p){b=b.slice();for(;;){const m=legal(b);if(!m.length)return 0;const c=m[(Math.random()*m.length)|0];
+  const r=landing(b,c);b[r*COLS+c]=p;if(winsFrom(b,r,c))return p;p=3-p;}}
+function mcts(board,player,iters,cc){
+  const mk=(b,tm,par,mv,res)=>({b,tm,par,mv,res,ch:[],un:res==null?legal(b):[],w:0,n:0});
+  const root=mk(board.slice(),player,null,null,null);
+  for(let i=0;i<iters;i++){let nd=root;
+    while(nd.res==null&&!nd.un.length&&nd.ch.length){const ln=Math.log(nd.n);let best=null,bv=-Infinity;
+      for(const ch of nd.ch){const v=ch.w/ch.n+cc*Math.sqrt(ln/ch.n);if(v>bv){bv=v;best=ch;}}nd=best;}
+    if(nd.res==null&&nd.un.length){const c=nd.un.splice((Math.random()*nd.un.length)|0,1)[0];
+      const b=nd.b.slice();const r=landing(b,c);b[r*COLS+c]=nd.tm;
+      const res=winsFrom(b,r,c)?nd.tm:(legal(b).length?null:0);
+      const ch=mk(b,3-nd.tm,nd,c,res);nd.ch.push(ch);nd=ch;}
+    const res=nd.res!=null?nd.res:rollout(nd.b,nd.tm);
+    while(nd){nd.n++;const mover=3-nd.tm;if(res===mover)nd.w++;else if(res===0)nd.w+=.5;nd=nd.par;}}
+  let best=root.ch[0];for(const ch of root.ch)if(ch.n>best.n)best=ch;
+  const info={};for(const ch of root.ch)info[ch.mv]=[ch.n,ch.w/ch.n];return [best.mv,info];}
+/* ---- WebAssembly solver ---- */
+let W=null, BOOK=false, startup=null;
+function bits(b,p){let cur=0n,mask=0n,mv=0;for(let c=0;c<COLS;c++)for(let h=0;h<ROWS;h++){const v=b[(ROWS-1-h)*COLS+c];
+  if(v){const bit=1n<<BigInt(c*7+h);mask|=bit;mv++;if(v===p)cur|=bit;}}return [cur,mask,mv];}
+function readOut(){return Array.from(new Int32Array(W.memory.buffer,W.out_ptr(),7));}
+function perfect(b,p,exactBudget,heurBudget){
+  const [cur,mask,mv]=bits(b,p);const t=performance.now();
+  if((mv>=8||BOOK)&&exactBudget>0){W.reset_table();W.js_scores(cur,mask,mv,0,BigInt(exactBudget));const o=readOut();
+    const n=W.nodes_double();
+    if(!o.some(v=>v===0x7fffffff)){const s={};o.forEach((v,c)=>{if(v!==-1000)s[c]=v;});
+      return {scores:s,exact:true,depth:42-mv,nodes:n,ms:performance.now()-t,stones:mv,book:BOOK};}}
+  const d=W.js_search(cur,mask,mv,42,BigInt(heurBudget));const o=readOut();const s={};o.forEach((v,c)=>{if(v!==-1000)s[c]=v;});
+  return {scores:s,exact:false,depth:d,nodes:W.nodes_double(),ms:performance.now()-t,stones:mv};}
+const pick=s=>{let best=null;for(const c of CENTER)if(c in s&&(best===null||s[c]>s[best]))best=c;return best;};
+onmessage=async e=>{const m=e.data;
+  if(m.type==="init"){startup=(async()=>{const {instance}=await WebAssembly.instantiate(m.bytes,{});W=instance.exports;W.init();})();await startup;postMessage({type:"ready"});return;}
+  if(m.type==="book"){await startup;const u=new Uint8Array(m.bytes);
+    if(u.length%5===0&&u.length<=Number(W.book_max_bytes())){new Uint8Array(W.memory.buffer,W.book_ptr(),u.length).set(u);W.book_set_size(BigInt(u.length));BOOK=true;}
+    postMessage({type:"book-ready",ok:BOOK});return;}
+  const b=Int8Array.from(m.board);const t=performance.now();let out;
+  try{
+  if(m.type==="eval"){out=perfect(b,m.player,m.budget,m.heur);}
+  else{const a=m.agent;
+    if(a.kind==="random"){const l=legal(b);out={col:l[(Math.random()*l.length)|0],kind:"random"};}
+    else if(a.kind==="minimax"||a.kind==="alphabeta"){const [c,s,n]=searchRoot(b,m.player,a.depth,a.kind==="alphabeta");
+      out={col:c,score:s,nodes:n,depth:a.depth,cols:columnScores(b,m.player,Math.min(a.depth,7)),kind:a.kind};}
+    else if(a.kind==="mcts"){const [c,info]=mcts(b,m.player,a.iters,1.4);out={col:c,info,iters:a.iters,kind:"mcts"};}
+    else if(a.kind==="perfect"){const r=perfect(b,m.player,a.budget,a.heur);r.col=pick(r.scores);r.kind="perfect";out=r;}
+    out.ms=performance.now()-t;}
+  }catch(err){out={error:String(err)};}
+  out.type="result";out.id=m.id;postMessage(out);};
+`;
+
+/* ---------- worker plumbing ---------- */
+let bookPromise = null;       // the opening book file, fetched once and shared with both workers
+function getBook(){
+  if (!bookPromise) bookPromise = fetch("book_12ply_distances.dat").then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
+  return bookPromise;
+}
+let bookReady = 0;            // how many workers have the book loaded
+function makeWorker(){
+  const w = new Worker(URL.createObjectURL(new Blob([WORKER_SRC], {type:"text/javascript"})));
+  const bytes = Uint8Array.from(atob(WASM_B64), ch => ch.charCodeAt(0));
+  const ready = new Promise(res => { w.addEventListener("message", e => { if (e.data.type === "ready") res(); }, {once:false}); });
+  w.postMessage({type:"init", bytes});
+  getBook().then(buf => { if (buf) w.postMessage({type:"book", bytes:buf.slice(0)}); });
+  w.addEventListener("message", e => { if (e.data.type === "book-ready" && e.data.ok){ bookReady++; if (typeof refreshEval === "function") refreshEval(); } });
+  let seq = 0; const pending = new Map();
+  w.addEventListener("message", e => { if (e.data.type === "result" && pending.has(e.data.id)) { pending.get(e.data.id)(e.data); pending.delete(e.data.id); } });
+  return { ready, call(msg){ return ready.then(() => new Promise(res => { const id = ++seq; pending.set(id, res); w.postMessage({...msg, id}); })); }, terminate(){ w.terminate(); } };
+}
+let aiWorker = makeWorker();      // moves
+let evWorker = makeWorker();      // live evaluation, separate so it never delays a move
+
+/* =====================================================================
+   Game state
+   ===================================================================== */
+const AGENTS = {
+  human:     {label:"Human", str:[]},
+  random:    {label:"Random", str:[]},
+  minimax:   {label:"Minimax", str:[2,3,4,5,6].map(d => ({v:d, t:"depth "+d}))},
+  alphabeta: {label:"Alpha-beta", str:[2,3,4,5,6,7,8].map(d => ({v:d, t:"depth "+d}))},
+  mcts:      {label:"MCTS", str:[100,300,1000,3000,10000].map(n => ({v:n, t:n.toLocaleString()+" rollouts"}))},
+  perfect:   {label:"Solver", str:[]},
+};
+const DEFAULT_STR = {minimax:4, alphabeta:5, mcts:1000, perfect:0};
+const PRESETS = {easy:["alphabeta",2], medium:["alphabeta",5], hard:["mcts",3000], perfect:["perfect",0]};
+const NAMES = {1:"Red", 2:"Yellow"};
+
+let S = {
+  moves: store.get("moves", []), cursor: null,
+  players: store.get("players", {1:{kind:"human"}, 2:{kind:"alphabeta", str:5}}),
+  paused: false, busy: false, lastInfo: null, evalRes: null, hint: null,
+};
+S.cursor = store.get("cursor", S.moves.length);
+if (S.cursor > S.moves.length) S.cursor = S.moves.length;
+
+function boardAt(n){                  // replay the first n moves
+  const b = new Array(42).fill(0); let p = 1, win = null, line = null;
+  for (let i = 0; i < n; i++){
+    const c = S.moves[i]; const r = landing(b, c); b[r*7+c] = p;
+    const l = lineThrough(b, r, c); if (l){ win = p; line = l; }
+    p = 3 - p;
+  }
+  return {b, toMove: p, win, line, full: !b.slice(0,7).includes(0)};
+}
+function landing(b, c){ for (let r = 5; r >= 0; r--) if (!b[r*7+c]) return r; return -1; }
+function lineThrough(b, r, c){
+  const p = b[r*7+c];
+  for (const [dr, dc] of [[0,1],[1,0],[1,1],[1,-1]]){
+    const cells = [[r,c]];
+    for (const s of [1,-1]){ let rr = r+s*dr, cc = c+s*dc; while (rr>=0&&rr<6&&cc>=0&&cc<7&&b[rr*7+cc]===p){ cells.push([rr,cc]); rr+=s*dr; cc+=s*dc; } }
+    if (cells.length >= 4) return cells;
+  }
+  return null;
+}
+const pos = () => boardAt(S.cursor);
+const over = P => P.win || P.full;
+const isHuman = p => S.players[p].kind === "human";
+function save(){ store.set("moves", S.moves); store.set("cursor", S.cursor); store.set("players", S.players); }
+
+/* =====================================================================
+   Board drawing
+   ===================================================================== */
+const svgNS = "http://www.w3.org/2000/svg";
+function el(tag, attrs, parent){ const e = document.createElementNS(svgNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+(function buildBoard(){
+  const holes = $("holeCircles"), hits = $("hits");
+  for (let r = 0; r < 6; r++) for (let c = 0; c < 7; c++) el("circle", {cx:c*100+50, cy:r*100+50, r:40, fill:"#000"}, holes);
+  for (let c = 0; c < 7; c++){
+    const h = el("rect", {x:c*100, y:-100, width:100, height:700, class:"col-hit", "data-col":c, role:"gridcell", "aria-label":"Column "+(c+1)}, hits);
+    h.addEventListener("mouseenter", () => showGhost(c));
+    h.addEventListener("mouseleave", () => showGhost(null));
+    h.addEventListener("click", () => humanMove(c));
+  }
+})();
+const discFill = p => p === 1 ? "url(#gRed)" : "url(#gYel)";
+let drawn = [];                       // move index -> circle element currently drawn
+function drawBoard(animateLast){
+  const g = $("discs"), P = pos();
+  // remove discs past the cursor, add missing ones
+  while (drawn.length > S.cursor){ drawn.pop().remove(); }
+  const b = new Array(42).fill(0);
+  for (let i = 0; i < S.cursor; i++){
+    const c = S.moves[i], r = landing(b, c), p = i % 2 ? 2 : 1; b[r*7+c] = p;
+    if (!drawn[i]){
+      const d = el("circle", {cx:c*100+50, cy:r*100+50, r:41, fill:discFill(p)}, g);
+      drawn[i] = d;
+      if (animateLast && i === S.cursor - 1 && d.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches){
+        const dist = (r + 1) * 100, dur = 220 + 55 * (r + 1);
+        d.animate([{transform:`translateY(${-dist}px)`}, {transform:"translateY(0)", offset:.78}, {transform:"translateY(-14px)", offset:.89}, {transform:"translateY(0)"}],
+                  {duration:dur*1.25, easing:"cubic-bezier(.45,0,.9,.6)"});
+      }
+    }
+  }
+  // overlay: last move marker + winning line + hint
+  const ov = $("overlay"); ov.innerHTML = "";
+  if (S.cursor > 0){
+    const c = S.moves[S.cursor-1]; const r = boardAt(S.cursor - 1); const rr = landing(r.b, c);
+    el("circle", {cx:c*100+50, cy:rr*100+50, r:9, fill:"rgb(255 255 255 / .75)"}, ov);
+  }
+  if (P.line){
+    for (const [r, c] of P.line){
+      const ring = el("circle", {cx:c*100+50, cy:r*100+50, r:34, fill:"none", stroke:"#fff", "stroke-width":7}, ov);
+      ring.animate && ring.animate([{opacity:.35},{opacity:1},{opacity:.35}], {duration:1200, iterations:Infinity});
+    }
+  }
+  if (S.hint != null && !over(P)){
+    const c = S.hint, rr = landing(P.b, c);
+    if (rr >= 0) el("circle", {cx:c*100+50, cy:rr*100+50, r:36, fill:"none", stroke:"var(--win)", "stroke-width":6, "stroke-dasharray":"14 9"}, ov);
+  }
+}
+function showGhost(c){
+  const g = $("ghost"); g.innerHTML = ""; const P = pos();
+  if (c == null || over(P) || !isHuman(P.toMove) || S.busy || landing(P.b, c) < 0) return;
+  el("circle", {cx:c*100+50, cy:-50, r:38, fill:discFill(P.toMove), opacity:.9}, g);
+  el("rect", {x:c*100+6, y:0, width:88, height:600, rx:12, fill:"rgb(255 255 255 / .08)"}, g);
+}
+
+/* =====================================================================
+   UI panels
+   ===================================================================== */
+const fmtN = n => n == null ? "–" : n >= 1e6 ? (n/1e6).toFixed(1)+"M" : n >= 1e4 ? Math.round(n/1e3)+"k" : Math.round(n).toLocaleString();
+const fmtT = ms => ms == null ? "–" : ms < 1000 ? Math.round(ms)+" ms" : (ms/1000).toFixed(2)+" s";
+function describeExact(score, stones){        // same formulas as solver.describe()
+  if (score === 0) return {kind:"d", text:"draw"};
+  if (score > 0){ const n = (22 - score) - Math.floor(stones/2); return {kind:"w", text:`wins in ${n}`, n}; }
+  const n = (22 + score) - Math.floor((stones+1)/2); return {kind:"l", text:`loses in ${n}`, n};
+}
+function renderStatus(){
+  const P = pos(), s = $("status");
+  let html;
+  if (P.win) html = `<span class="turn-dot" style="background:var(${P.win===1?"--red":"--yel"})"></span><b>${NAMES[P.win]} wins</b><span class="sub">after ${S.cursor} moves · ${S.players[P.win].kind==="human"?"well played":agentLabel(P.win)}</span>`;
+  else if (P.full) html = `<span class="turn-dot" style="background:var(--draw)"></span><b>Draw</b><span class="sub">the board is full</span>`;
+  else {
+    const p = P.toMove;
+    html = `<span class="turn-dot" style="background:var(${p===1?"--red":"--yel"})"></span><b>${NAMES[p]} to move</b><span class="sub">${isHuman(p) ? "click a column or press 1–7" : agentLabel(p) + (S.paused ? " · paused" : "")}</span>` +
+           (S.busy ? `<span class="thinking"><i></i><i></i><i></i></span>` : "");
+  }
+  s.innerHTML = html;
+  $("undoBtn").disabled = S.cursor === 0; $("redoBtn").disabled = S.cursor >= S.moves.length;
+  $("pauseBtn").textContent = S.paused ? "Resume" : "Pause";
+}
+function agentLabel(p){
+  const a = S.players[p], A = AGENTS[a.kind];
+  const st = A.str.find(x => x.v === a.str);
+  return A.label + (st ? " (" + st.t + ")" : "");
+}
+function renderMoves(){
+  const m = $("moves");
+  $("moveCount").textContent = S.moves.length ? `${S.cursor} / ${S.moves.length}` : "";
+  if (!S.moves.length){ m.innerHTML = `<span class="empty">No moves yet. Click a column or press 1–7.</span>`; return; }
+  m.innerHTML = S.moves.map((c, i) => `<span class="mv${i === S.cursor-1 ? " cur" : ""}${i >= S.cursor ? " future" : ""}" data-i="${i+1}" title="Go to move ${i+1}"><i style="background:var(${i%2?"--yel":"--red"})"></i>${c+1}</span>`).join("");
+  const cur = m.querySelector(".cur"); if (cur) cur.scrollIntoView({block:"nearest"});
+}
+function renderEngine(info){
+  if (!info) return;
+  $("engName").textContent = info.label || "";
+  $("mDepth").textContent = info.depth ?? "–";
+  $("mNodes").textContent = fmtN(info.nodes);
+  $("mTime").textContent = fmtT(info.ms);
+  $("mNps").textContent = info.nodes && info.ms ? fmtN(info.nodes / info.ms * 1000) : "–";
+  $("verdict").innerHTML = info.verdict || "";
+  const bars = $("bars"); bars.innerHTML = "";
+  const vals = info.bars || {};
+  for (let c = 0; c < 7; c++){
+    const v = vals[c];
+    const d = document.createElement("div"); d.className = "bar" + (c === info.col ? " pick" : "");
+    const i = document.createElement("i");
+    if (v){ i.style.height = Math.max(3, v.h * 72) + "px"; i.style.background = `var(--${v.k})`; i.title = v.t; }
+    else { i.style.height = "3px"; i.style.opacity = .3; }
+    const s = document.createElement("span"); s.textContent = v ? v.short : (c+1);
+    d.append(i, s); bars.append(d);
+  }
+}
+/* turn a worker result into what the engine card shows */
+function summarize(res, player){
+  const out = {col:res.col, ms:res.ms, nodes:res.nodes, depth:res.depth, bars:{}};
+  if (res.kind === "random"){ out.label = "Random"; out.depth = 0; out.verdict = `Picked column ${res.col+1} at random.`; return out; }
+  if (res.kind === "mcts"){
+    out.label = `MCTS · ${res.iters.toLocaleString()} rollouts`; out.depth = "–"; out.nodes = res.iters;
+    const maxN = Math.max(...Object.values(res.info).map(x => x[0]));
+    for (const c in res.info){ const [n, w] = res.info[c]; out.bars[c] = {h:n/maxN, k: w > .55 ? "win" : w < .45 ? "loss" : "draw", short: Math.round(w*100)+"%", t:`${n} visits, win rate ${Math.round(w*100)}%`}; }
+    const [n, w] = res.info[res.col];
+    out.verdict = `Column <b>${res.col+1}</b>: explored ${n} times, ${Math.round(w*100)}% of random playouts won. Bar height = visits.`;
+    return out;
+  }
+  if (res.kind === "minimax" || res.kind === "alphabeta"){
+    out.label = (res.kind === "minimax" ? "Minimax" : "Alpha-beta") + " · depth " + res.depth;
+    const vals = Object.values(res.cols).filter(v => Math.abs(v) < 90000); const mx = Math.max(1, ...vals.map(Math.abs));
+    for (const c in res.cols){ const v = res.cols[c];
+      const big = Math.abs(v) >= 90000;
+      out.bars[c] = {h: big ? 1 : .15 + .85 * (v + mx) / (2*mx), k: big ? (v > 0 ? "win" : "loss") : "draw", short: big ? (v > 0 ? "W" : "L") : String(v), t:`score ${big ? (v>0?"forced win":"forced loss") : v}`}; }
+    const s = res.score;
+    out.verdict = Math.abs(s) >= 90000 ? `Column <b>${res.col+1}</b>: forced ${s > 0 ? "win" : "loss"} found within ${res.depth} moves.` : `Column <b>${res.col+1}</b>, heuristic score ${s > 0 ? "+" : ""}${s}.`;
+    return out;
+  }
+  if (res.kind === "perfect" || res.kind === "eval"){
+    out.label = res.exact ? (res.book && res.stones < 13 ? "Exact solver · opening book" : "Exact solver") : "Solver · heuristic search";
+    out.depth = res.exact ? "to end" : res.depth;
+    fillSolverBars(out, res);
+    const best = res.scores[res.col];
+    out.verdict = res.exact ? `Column <b>${res.col+1}</b>: ${NAMES[player]} ${describeExact(best, res.stones).text} with perfect play.`
+                            : `Too early to solve in the time budget, so it searched ${res.depth} moves deep. Exact solving starts later in the game.`;
+    return out;
+  }
+  return out;
+}
+function fillSolverBars(out, res){
+  for (const c in res.scores){ const v = res.scores[c];
+    if (res.exact){ const d = describeExact(v, res.stones + 1 /* not used for sign */);
+      out.bars[c] = {h: v === 0 ? .5 : v > 0 ? .55 + .45 * v / 21 : .45 + .45 * v / 21, k: v > 0 ? "win" : v < 0 ? "loss" : "draw", short: v > 0 ? "+"+v : String(v), t: v > 0 ? "winning move" : v < 0 ? "losing move" : "draws"}; }
+    else { const big = Math.abs(v) >= 940; out.bars[c] = {h: big ? 1 : .3, k: big ? (v>0?"win":"loss") : "draw", short: big ? (v>0?"W":"L") : "?", t: big ? (v>0 ? "forced win found" : "forced loss found") : "too early to solve exactly"}; }
+  }
+}
+
+/* ---------- evaluation bar + column chips ---------- */
+let evalToken = 0;
+async function refreshEval(){
+  const P = pos(); const token = ++evalToken;
+  const chips = $("chips");
+  if (over(P)){
+    setEvalBar(P.win === 1 ? 1 : P.win === 2 ? 0 : .5, P.win ? (P.win===1 ? "1-0" : "") : "½", P.win === 2 ? "0-1" : "");
+    chips.innerHTML = ""; return;
+  }
+  if (!$("showEval").checked && !$("showChips").checked){ chips.innerHTML = ""; setEvalBar(.5, "", ""); return; }
+  const res = await evWorker.call({type:"eval", board:P.b, player:P.toMove, budget:6e7, heur:1.2e6});
+  if (token !== evalToken || res.error) return;
+  S.evalRes = res;
+  if (isHuman(P.toMove) && !S.busy){   // a human is to move: show the solver's view in the Engine card too
+    const r = Object.assign({}, res, {kind:"eval"}); r.col = null;
+    for (const c of CENTER) if (c in res.scores && (r.col === null || res.scores[c] > res.scores[r.col])) r.col = c;
+    renderEngine(summarize(r, P.toMove));
+  }
+  const p = P.toMove; const vals = Object.values(res.scores); const best = Math.max(...vals);
+  let share, top = "", bot = "";
+  if (res.exact){
+    const d = describeExact(best, res.stones);
+    share = d.kind === "d" ? .5 : d.kind === "w" ? .88 + .12 * Math.min(1, best / 18) : .12 - .12 * Math.min(1, -best / 18);
+    const lbl = d.kind === "d" ? "=" : "#" + d.n;
+    if (p === 2) share = 1 - share;
+    if (d.kind !== "d"){ const redWins = (d.kind === "w") === (p === 1); if (redWins) top = lbl; else bot = lbl; } else top = "=";
+  } else {
+    share = .5; top = "?";   // heuristic only: do not pretend to know who is winning
+  }
+  if ($("showEval").checked) setEvalBar(share, top, bot); else setEvalBar(.5, "", "");
+  $("evalTitle").textContent = res.exact ? `Exact: ${NAMES[p]} ${describeExact(best, res.stones).text} with perfect play` : `Too early to solve exactly (searched ${res.depth} moves deep)`;
+  if ($("showChips").checked){
+    let bestC = null; for (const c of CENTER) if (c in res.scores && (bestC === null || res.scores[c] > res.scores[bestC])) bestC = c;
+    chips.innerHTML = Array.from({length:7}, (_, c) => {
+      if (!(c in res.scores)) return `<span class="chip">full</span>`;
+      const v = res.scores[c];
+      if (res.exact){ const k = v > 0 ? "w" : v < 0 ? "l" : "d"; const t = v > 0 ? "win" : v < 0 ? "loss" : "draw"; return `<span class="chip ${k}${c===bestC?" best":""}" title="${t}, score ${v}">${t} ${v ? (v>0?"+":"")+v : ""}</span>`; }
+      return `<span class="chip${c===bestC?" best":""}" title="too early to solve exactly">${v >= 940 ? "W" : v <= -940 ? "L" : "?"}</span>`;
+    }).join("");
+  } else chips.innerHTML = "";
+}
+function setEvalBar(share, top, bot){ $("evalRed").style.transform = `scaleY(${share.toFixed(3)})`; $("evalTop").textContent = top; $("evalBot").textContent = bot; }
+
+/* =====================================================================
+   Turn loop
+   ===================================================================== */
+let turnToken = 0;
+function refresh(animate){ drawBoard(animate); renderStatus(); renderMoves(); refreshEval(); save(); }
+function play(c){
+  const P = pos(); if (over(P) || landing(P.b, c) < 0) return false;
+  S.moves = S.moves.slice(0, S.cursor); S.moves.push(c); S.cursor++; S.hint = null;
+  refresh(true); return true;
+}
+function humanMove(c){
+  const P = pos(); if (!isHuman(P.toMove) || S.busy || over(P)) return;
+  if (play(c)) { showGhost(null); schedule(); }
+}
+function agentSpec(p){
+  const a = S.players[p];
+  if (a.kind === "perfect") return {kind:"perfect", budget: 6e7, heur: 6e6};
+  return {kind:a.kind, depth:a.str, iters:a.str};
+}
+function schedule(){
+  const token = ++turnToken;
+  const P = pos();
+  if (over(P) || isHuman(P.toMove) || S.paused) { renderStatus(); return; }
+  const delay = +$("speed").value;
+  setTimeout(() => { if (token === turnToken) aiTurn(token); }, S.cursor === 0 ? 250 : delay);
+}
+async function aiTurn(token){
+  const P = pos(); const p = P.toMove;
+  S.busy = true; renderStatus();
+  let res;
+  try {
+    if ($("src").value === "python" && S.players[p].kind !== "perfect") res = await pythonMove(P, p);
+    else res = await aiWorker.call({type:"move", board:P.b, player:p, agent:agentSpec(p)});
+  } catch (e) { res = {error:String(e)}; }
+  S.busy = false;
+  if (token !== turnToken) { renderStatus(); return; }        // the game changed while thinking
+  if (res.error || res.col == null){ renderStatus(); $("verdict").textContent = "Engine error: " + (res.error || "no move"); return; }
+  renderEngine(summarize(res, p));
+  play(res.col); schedule();
+}
+async function pythonMove(P, p){
+  const board = []; for (let r = 0; r < 6; r++) board.push(Array.from(P.b.slice(r*7, r*7+7)));
+  const a = S.players[p]; const t = performance.now();
+  const r = await fetch("/api/ai", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({board, player:p, kind:a.kind, depth:a.str, iterations:a.str})}).then(x => x.json());
+  if (r.error) return {error:r.error};
+  return {col:r.col, kind:"python", ms:performance.now()-t, text:r.text};
+}
+const _summ = summarize;
+summarize = function(res, p){ if (res.kind === "python") return {label:"Python server", col:res.col, ms:res.ms, verdict:res.text, bars:{}}; return _summ(res, p); };
+
+/* ---------- controls ---------- */
+function newGame(){ turnToken++; S.moves = []; S.cursor = 0; S.hint = null; S.busy = false; drawn.forEach(d => d.remove()); drawn = []; restartWorkerIfBusy(); refresh(false); schedule(); }
+function restartWorkerIfBusy(){ if (S.busy){ aiWorker.terminate(); aiWorker = makeWorker(); S.busy = false; } }
+function goto(n){
+  turnToken++; restartWorkerIfBusy(); S.cursor = Math.max(0, Math.min(S.moves.length, n)); S.hint = null;
+  refresh(false);
+  const P = pos(); if (!isHuman(P.toMove) && !over(P) && !S.paused){ S.paused = true; renderStatus(); }
+}
+function undo(){
+  // step back to the last position where a human was to move (or one ply when AI plays both sides)
+  let n = S.cursor - 1; const humans = [1,2].filter(isHuman);
+  if (humans.length === 1){ while (n > 0 && !isHuman(n % 2 === 0 ? 1 : 2)) n--; }
+  goto(n); if (humans.length === 1) { S.paused = false; renderStatus(); }
+}
+function redo(){ goto(S.cursor + 1); }
+async function hint(){
+  const P = pos(); if (over(P)) return;
+  $("verdict").innerHTML = `<span class="empty">Solving…</span>`;
+  const res = await aiWorker.call({type:"move", board:P.b, player:P.toMove, agent:{kind:"perfect", budget:6e7, heur:6e6}});
+  if (res.error) return;
+  S.hint = res.col; renderEngine(summarize(res, P.toMove)); drawBoard(false);
+}
+
+/* ---------- player selects ---------- */
+function fillSelects(){
+  for (const p of [1,2]){
+    const k = $("p"+p+"kind"); k.innerHTML = Object.entries(AGENTS).map(([v, a]) => `<option value="${v}">${a.label}</option>`).join("");
+    k.value = S.players[p].kind; fillStr(p);
+    k.onchange = () => { S.players[p] = {kind:k.value, str:DEFAULT_STR[k.value]}; fillStr(p); save(); S.paused = false; schedule(); };
+    $("p"+p+"str").onchange = e => { S.players[p].str = +e.target.value; save(); };
+  }
+}
+function fillStr(p){
+  const s = $("p"+p+"str"), a = S.players[p], opts = AGENTS[a.kind].str;
+  s.innerHTML = opts.map(o => `<option value="${o.v}">${o.t}</option>`).join(""); s.disabled = !opts.length;
+  if (!opts.length) s.innerHTML = `<option>–</option>`; else { if (!opts.some(o => o.v === a.str)) a.str = DEFAULT_STR[a.kind]; s.value = a.str; }
+}
+$("presets").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.p === "watch"){ S.players = {1:{kind:"mcts", str:3000}, 2:{kind:"alphabeta", str:6}}; }
+  else { const [k, s] = PRESETS[b.dataset.p]; S.players = {1:{kind:"human"}, 2:{kind:k, str:s}}; }
+  S.paused = false; fillSelects(); newGame();
+});
+$("newBtn").onclick = () => { S.paused = false; newGame(); };
+$("undoBtn").onclick = undo; $("redoBtn").onclick = redo; $("hintBtn").onclick = hint;
+$("pauseBtn").onclick = () => { S.paused = !S.paused; renderStatus(); if (!S.paused) schedule(); else turnToken++; };
+$("speed").oninput = e => { $("speedLbl").textContent = (e.target.value/1000).toFixed(1) + "s"; store.set("speed", e.target.value); };
+$("showEval").onchange = $("showChips").onchange = refreshEval;
+$("moves").addEventListener("click", e => { const m = e.target.closest(".mv"); if (m) goto(+m.dataset.i); });
+document.addEventListener("keydown", e => {
+  if (e.target.matches("input,select,textarea") || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key >= "1" && e.key <= "7") humanMove(+e.key - 1);
+  else if (e.key === "u" || e.key === "ArrowLeft") undo();
+  else if (e.key === "r" || e.key === "ArrowRight") redo();
+  else if (e.key === "h") hint();
+  else if (e.key === "n") { S.paused = false; newGame(); }
+});
+
+/* ---------- tabs + theme ---------- */
+function showView(v){
+  document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-selected", b.dataset.view === v));
+  document.querySelectorAll(".view").forEach(s => s.classList.toggle("on", s.id === "view-" + v));
+  if (v === "analysis") drawAnalysis();
+}
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => { showView(b.dataset.view); try{ history.replaceState(null, "", "#" + b.dataset.view); }catch(e){} });
+window.addEventListener("hashchange", () => { const v = location.hash.slice(1); if (["play","analysis","how","about"].includes(v)) showView(v); });
+$("themeBtn").onclick = () => {
+  const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  document.documentElement.dataset.theme = dark ? "light" : "dark"; store.set("theme", document.documentElement.dataset.theme);
+};
+{ const t = store.get("theme", null); if (t) document.documentElement.dataset.theme = t; }
+
+/* =====================================================================
+   Analysis charts (plain SVG, drawn from the embedded results)
+   ===================================================================== */
+let R = {}; try { R = JSON.parse($("results").textContent); } catch (e) {}
+let analysisDrawn = false;
+function svgEl(w, h){ const s = document.createElementNS(svgNS, "svg"); s.setAttribute("viewBox", `0 0 ${w} ${h}`); return s; }
+function txt(s, x, y, t, a = {}){ const e = el("text", {x, y, ...a}, s); e.textContent = t; return e; }
+function fig(title, desc, legend){
+  const f = document.createElement("div"); f.className = "fig";
+  f.innerHTML = `<h3>${title}</h3><p>${desc}</p>` + (legend ? `<div class="legend">${legend.map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join("")}</div>` : "");
+  $("figs").append(f); return f;
+}
+function barsChart(f, labels, series, {max = 100, unit = "%", h = 250, log = false} = {}){
+  const W = 520, L = 40, B = 58, T = 10, s = svgEl(W, h); f.append(s);
+  const ih = h - B - T, iw = W - L - 6, gw = iw / labels.length, bw = Math.min(26, gw / (series.length + .6));
+  const y = v => log ? T + ih - ih * Math.log10(Math.max(1, v)) / Math.log10(max) : T + ih - ih * v / max;
+  const ticks = log ? Array.from({length: Math.floor(Math.log10(max)) + 1}, (_, i) => 10 ** i) : [0, max/4, max/2, 3*max/4, max];
+  for (const t of ticks){ el("line", {x1:L, x2:W-6, y1:y(t), y2:y(t), class:"grid"}, s); txt(s, L-6, y(t)+4, log ? fmtN(t) : t + (unit && t === max ? unit : ""), {"text-anchor":"end"}); }
+  labels.forEach((lb, i) => {
+    const x0 = L + i*gw + (gw - bw*series.length)/2;
+    series.forEach((se, j) => { const v = se.values[i]; if (v == null) return;
+      const r = el("rect", {x:x0 + j*bw, y:y(v), width:bw - 2, height:Math.max(1, T + ih - y(v)), rx:2, fill:se.color}, s);
+      const tt = el("title", {}, r); tt.textContent = `${lb}: ${log ? fmtN(v) : v + unit}`; });
+    txt(s, L + i*gw + gw/2, h - B + 14, lb, {"text-anchor":"end", transform:`rotate(-35 ${L + i*gw + gw/2} ${h - B + 14})`, class:"lbl"});
+  });
+}
+function lineChart(f, xs, series, {xlog = false, ylog = false, ymax, h = 240, xlabel = "", unit = ""} = {}){
+  const W = 520, L = 46, B = 40, T = 12, R_ = 14, s = svgEl(W, h); f.append(s);
+  const iw = W - L - R_, ih = h - B - T;
+  const xv = xlog ? xs.map(Math.log10) : xs; const x0 = Math.min(...xv), x1 = Math.max(...xv);
+  const X = v => L + iw * ((xlog ? Math.log10(v) : v) - x0) / (x1 - x0 || 1);
+  const Y = v => ylog ? T + ih - ih * Math.log10(Math.max(1, v)) / Math.log10(ymax) : T + ih - ih * v / ymax;
+  const ticks = ylog ? Array.from({length: Math.floor(Math.log10(ymax)) + 1}, (_, i) => 10 ** i) : [0, ymax/4, ymax/2, 3*ymax/4, ymax];
+  for (const t of ticks){ el("line", {x1:L, x2:W-R_, y1:Y(t), y2:Y(t), class:"grid"}, s); txt(s, L-6, Y(t)+4, ylog ? fmtN(t) : t + unit, {"text-anchor":"end"}); }
+  xs.forEach(v => txt(s, X(v), h - B + 16, fmtN(v), {"text-anchor":"middle"}));
+  if (xlabel) txt(s, L + iw/2, h - 4, xlabel, {"text-anchor":"middle", class:"lbl"});
+  for (const se of series){
+    const pts = xs.map((x, i) => se.values[i] == null ? null : [X(x), Y(se.values[i])]).filter(Boolean);
+    el("polyline", {points:pts.map(p => p.join(",")).join(" "), fill:"none", stroke:se.color, "stroke-width":2.5, "stroke-linejoin":"round"}, s);
+    pts.forEach((p, i) => { const c = el("circle", {cx:p[0], cy:p[1], r:4, fill:se.color}, s); });
+  }
+}
+function drawAnalysis(){
+  if (analysisDrawn) return; analysisDrawn = true;
+  const A = R.analysis || {}, E = R.experiments || {};
+  const blue = "var(--frame)", gold = "var(--yel)", red = "var(--red)", grey = "var(--draw)";
+  // headline stats
+  const lede = $("lede"); const st = [];
+  if (A.accuracy){ const ab = A.accuracy.agents["ab:6"], mc = A.accuracy.agents["mcts:5000"];
+    st.push([`${mc.best_move}%`, "MCTS with 5,000 rollouts plays the best move"]);
+    st.push([`${ab.keeps_result}%`, "alpha-beta depth 6 keeps the result"]); }
+  if (E.nodes){ const m = E.nodes["minimax"]["5"], a = E.nodes["alpha-beta + ordering"]["5"]; st.push([`${Math.round(m / a)}×`, "fewer nodes: ordered alpha-beta vs minimax at depth 5"]); }
+  if (A.tournament){ const el_ = A.tournament.elo; const top = Object.entries(el_).sort((a, b) => b[1] - a[1])[0]; st.push([`+${top[1]}`, `Elo over Random (${pretty(top[0])}, the tournament winner)`]); }
+  lede.innerHTML = st.map(([b, s]) => `<div class="stat"><b>${b}</b><span>${s}</span></div>`).join("");
+
+  if (A.accuracy){
+    const names = Object.keys(A.accuracy.agents).filter(n => n !== "perfect");
+    const f = fig("Move quality against perfect play", `${A.accuracy.positions} random mid-game positions solved exactly by the solver, which is the answer key and so is not graded here. "Keeps the result" means the move does not turn a win into a draw or loss (or a draw into a loss). "Best move" means it matches the solver's top score.`, [[blue, "keeps the result"], [gold, "plays a best move"]]);
+    barsChart(f, names.map(pretty), [{values:names.map(n => A.accuracy.agents[n].keeps_result), color:blue}, {values:names.map(n => A.accuracy.agents[n].best_move), color:gold}]);
+  }
+  if (A.tournament){
+    const el_ = A.tournament.elo; const names = Object.keys(el_).sort((a, b) => el_[a] - el_[b]); const mx = Math.ceil(Math.max(...Object.values(el_)) / 400) * 400;
+    const f = fig("Round-robin tournament", `Every pair plays ${A.tournament.games_per_pair} games from random 4-move openings, each opening once per side. Ratings are fitted with the Elo model, Random fixed at 0.`);
+    barsChart(f, names.map(pretty), [{values:names.map(n => el_[n]), color:blue}], {max:mx, unit:""});
+  }
+  if (E.nodes){
+    const ks = Object.keys(E.nodes), depths = [1,2,3,4,5,6,7];
+    const cols = {"minimax": red, "minimax + ordering": "var(--red-dk)", "alpha-beta": gold, "alpha-beta + ordering": blue};
+    const f = fig("Pruning: nodes searched per move", "Average over random positions (log scale). Alpha-beta returns the same move as minimax; center-first ordering lets it prune much earlier.", ks.filter(k => k !== "minimax + ordering").map(k => [cols[k], k]));
+    lineChart(f, depths, ks.filter(k => k !== "minimax + ordering").map(k => ({values:depths.map(d => E.nodes[k][d] ?? null), color:cols[k]})), {ylog:true, ymax:1e5, xlabel:"search depth"});
+  }
+  if (A.mcts){
+    const d = A.mcts.vs_alphabeta_depth3_pct_rollouts; const xs = Object.keys(d).map(Number);
+    const f = fig("MCTS gets stronger with more rollouts", "Score (win = 1, draw = ½) against alpha-beta depth 3. Random playouts are noisy, so MCTS needs a lot of them before it beats a shallow search.");
+    lineChart(f, xs, [{values:xs.map(x => d[x]), color:blue}], {xlog:true, ymax:100, xlabel:"rollouts per move", unit:"%"});
+  }
+  if (A.heuristic){
+    const d = A.heuristic.score_pct_vs_default_depth4; const names = Object.keys(d);
+    const f = fig("Is the heuristic any good?", `Each variant plays the default weights at alpha-beta depth 4 (${2*14} games each). Under 50% means the variant is weaker. Removing the center bonus hurts; removing the block term actually scored higher, a hint that the search already sees most blocks. With this few games, treat that as a lead to test, not proof.`);
+    barsChart(f, names, [{values:names.map(n => d[n]), color:gold}]);
+  }
+  if (A.solver){
+    const d = A.solver.mean_nodes; const names = Object.keys(d);
+    const f = fig("What makes the exact solver fast", `Nodes the Python solver needs for ${A.solver.stones}-stone positions (log scale), with features switched off. Every version returns the same exact score. Searches were capped at ${fmtN(A.solver.node_cap)} nodes, so the last bar is a lower bound.`);
+    barsChart(f, names, [{values:names.map(n => d[n]), color:blue}], {max: 10 ** Math.ceil(Math.log10(Math.max(...Object.values(d)))), log:true, unit:""});
+  }
+}
+function pretty(n){ return n.replace(/^ab:(\d+)/, "alpha-beta d$1").replace(/^mcts:(\d+)/, (m, k) => "MCTS " + (+k).toLocaleString()).replace("random", "Random").replace("perfect", "Solver"); }
+
+/* ---------- boot ---------- */
+fillSelects();
+{ const sp = store.get("speed", null); if (sp != null){ $("speed").value = sp; $("speedLbl").textContent = (sp/1000).toFixed(1)+"s"; } }
+fetch("/api/ping").then(r => r.ok ? r.json() : null).then(j => { if (j && j.ok){ $("srcWrap").hidden = false; } }).catch(() => {});
+refresh(false);
+{ const v = location.hash.slice(1); if (["analysis","how","about"].includes(v)) showView(v); }
+S.paused = false; schedule();
+</script>
+
+</body>
+</html>

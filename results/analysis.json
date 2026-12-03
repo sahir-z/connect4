@@ -1,0 +1,219 @@
+{
+ "accuracy": {
+  "positions": 160,
+  "agents": {
+   "random": {
+    "keeps_result": 62.5,
+    "best_move": 33.8
+   },
+   "ab:1": {
+    "keeps_result": 93.1,
+    "best_move": 80.6
+   },
+   "ab:2": {
+    "keeps_result": 95.6,
+    "best_move": 88.1
+   },
+   "ab:3": {
+    "keeps_result": 96.9,
+    "best_move": 90.0
+   },
+   "ab:4": {
+    "keeps_result": 98.1,
+    "best_move": 94.4
+   },
+   "ab:6": {
+    "keeps_result": 98.1,
+    "best_move": 95.0
+   },
+   "mcts:100": {
+    "keeps_result": 97.5,
+    "best_move": 85.0
+   },
+   "mcts:1000": {
+    "keeps_result": 99.4,
+    "best_move": 95.0
+   },
+   "mcts:5000": {
+    "keeps_result": 99.4,
+    "best_move": 95.0
+   },
+   "perfect": {
+    "keeps_result": 100.0,
+    "best_move": 99.4
+   }
+  }
+ },
+ "heuristic": {
+  "score_pct_vs_default_depth4": {
+   "no center": 43,
+   "no twos": 50,
+   "no block term": 61,
+   "threes x3": 48,
+   "only center": 43
+  }
+ },
+ "mcts": {
+  "vs_alphabeta_depth3_pct_rollouts": {
+   "50": 4,
+   "200": 35,
+   "1000": 56,
+   "4000": 83
+  },
+  "vs_alphabeta_depth3_pct_c_at_600": {
+   "0.3": 58,
+   "0.7": 62,
+   "1.4": 48,
+   "2.5": 50
+  }
+ },
+ "tournament": {
+  "games_per_pair": 16,
+  "elo": {
+   "random": 0,
+   "ab:1": 588,
+   "ab:2": 849,
+   "ab:4": 992,
+   "ab:6": 1065,
+   "mcts:300": 755,
+   "mcts:3000": 1000,
+   "perfect": 1216
+  },
+  "pairs": {
+   "random vs ab:1": [
+    1.0,
+    16
+   ],
+   "random vs ab:2": [
+    0.0,
+    16
+   ],
+   "random vs ab:4": [
+    0.0,
+    16
+   ],
+   "random vs ab:6": [
+    0.0,
+    16
+   ],
+   "random vs mcts:300": [
+    0.0,
+    16
+   ],
+   "random vs mcts:3000": [
+    0.0,
+    16
+   ],
+   "random vs perfect": [
+    0.0,
+    16
+   ],
+   "ab:1 vs ab:2": [
+    3.0,
+    16
+   ],
+   "ab:1 vs ab:4": [
+    1.0,
+    16
+   ],
+   "ab:1 vs ab:6": [
+    2.0,
+    16
+   ],
+   "ab:1 vs mcts:300": [
+    4.0,
+    16
+   ],
+   "ab:1 vs mcts:3000": [
+    1.0,
+    16
+   ],
+   "ab:1 vs perfect": [
+    1.0,
+    16
+   ],
+   "ab:2 vs ab:4": [
+    3.5,
+    16
+   ],
+   "ab:2 vs ab:6": [
+    1.5,
+    16
+   ],
+   "ab:2 vs mcts:300": [
+    12.5,
+    16
+   ],
+   "ab:2 vs mcts:3000": [
+    6.5,
+    16
+   ],
+   "ab:2 vs perfect": [
+    1.0,
+    16
+   ],
+   "ab:4 vs ab:6": [
+    7.0,
+    16
+   ],
+   "ab:4 vs mcts:300": [
+    11.0,
+    16
+   ],
+   "ab:4 vs mcts:3000": [
+    7.0,
+    16
+   ],
+   "ab:4 vs perfect": [
+    3.5,
+    16
+   ],
+   "ab:6 vs mcts:300": [
+    14.0,
+    16
+   ],
+   "ab:6 vs mcts:3000": [
+    9.0,
+    16
+   ],
+   "ab:6 vs perfect": [
+    4.5,
+    16
+   ],
+   "mcts:300 vs mcts:3000": [
+    2.5,
+    16
+   ],
+   "mcts:300 vs perfect": [
+    2.0,
+    16
+   ],
+   "mcts:3000 vs perfect": [
+    3.0,
+    16
+   ]
+  }
+ },
+ "solver": {
+  "stones": 20,
+  "mean_nodes": {
+   "full": 23622,
+   "no ordering": 121582,
+   "no table": 179998,
+   "neither": 2282942
+  },
+  "mean_seconds": {
+   "full": 0.15,
+   "no ordering": 0.7,
+   "no table": 1.0,
+   "neither": 11.96
+  },
+  "node_cap": 3000000,
+  "positions_hitting_cap": {
+   "full": 0,
+   "no ordering": 0,
+   "no table": 0,
+   "neither": 5
+  }
+ }
+}
